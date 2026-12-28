@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { detectFileViewMode, imageDownloadName, isBinaryContent, isImageExtension, isLikelyBinaryExtension, isMarkdownExtension, isSvgExtension, sniffImageMime } from '~/lib/fileType'
+import { detectFileViewMode, documentViewModeFromExt, imageDownloadName, isBinaryContent, isImageExtension, isLikelyBinaryExtension, isMarkdownExtension, isSvgExtension, sniffImageMime } from '~/lib/fileType'
 
 describe('imageDownloadName', () => {
   it('keeps only a file name that matches the image type', () => {
@@ -279,5 +279,22 @@ describe('detectFileViewMode', () => {
     expect(detectFileViewMode('photo.txt', pngBytes)).toBe('image')
     // Markdown files stay in markdown mode even if binary bytes appear.
     expect(detectFileViewMode('notes.md', pngBytes)).toBe('markdown')
+  })
+})
+
+describe('documentViewModeFromExt', () => {
+  it('names the preview of a PDF and of a spreadsheet', () => {
+    expect(documentViewModeFromExt('pdf')).toBe('pdf')
+    expect(documentViewModeFromExt('xlsx')).toBe('spreadsheet')
+    expect(documentViewModeFromExt('docx')).toBeUndefined()
+  })
+})
+
+describe('detectFileViewMode for delimited text', () => {
+  it('selects the table, except for binary content', () => {
+    const text = new TextEncoder().encode('a,b')
+    expect(detectFileViewMode('/repo/data.CSV', text)).toBe('table')
+    expect(detectFileViewMode('/repo/data.tsv', text)).toBe('table')
+    expect(detectFileViewMode('/repo/data.csv', new Uint8Array([97, 0, 44, 0]))).toBe('binary')
   })
 })

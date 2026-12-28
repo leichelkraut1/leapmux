@@ -18,7 +18,10 @@ import { libraryArtifactAddress } from '~/components/artifacts/artifactCatalog'
 import { artifactViewAddress } from '~/components/artifacts/artifactData'
 import { invalidateArtifactHistory, onArtifactHistoryChange } from '~/components/artifacts/artifactHistory'
 import { previewRegion } from '~/components/artifacts/artifactHtmlPreview.css'
+import { ArtifactPdf } from '~/components/artifacts/ArtifactPdf'
 import { ArtifactRevisionPicker } from '~/components/artifacts/ArtifactRevisionPicker'
+import { artifactScroll } from '~/components/artifacts/artifacts.css'
+import { parseDelimitedTable } from '~/components/artifacts/parseDelimitedTable'
 import { queryDiffChangeElements } from '~/components/chat/diff'
 import { requestComputedDiff } from '~/components/chat/diff/diffWorkerClient'
 import { createRenderReadinessScope } from '~/components/chat/renderReadiness'
@@ -32,7 +35,7 @@ import { ViewerHeader } from '~/components/common/ViewerHeader'
 import { createViewerPosition, createViewerSession } from '~/components/common/viewerPosition'
 import { usePreferences } from '~/context/PreferencesContext'
 import { ARTIFACT_KIND_BY_EXTENSION } from '~/generated/contracts/artifact-kinds'
-import { MAX_ARTIFACT_SOURCE_BYTES } from '~/generated/contracts/artifacts'
+import { MAX_ARTIFACT_DELIMITED_CELLS, MAX_ARTIFACT_DELIMITED_COLUMNS, MAX_ARTIFACT_ROWS, MAX_ARTIFACT_SOURCE_BYTES } from '~/generated/contracts/artifacts'
 import { FILE_READ_LIMIT_BYTES } from '~/generated/contracts/file-read'
 import { ArtifactKind } from '~/generated/proto/leapmux/v1/artifact_pb'
 import { GitFileStatusCode } from '~/generated/proto/leapmux/v1/common_pb'
@@ -46,11 +49,13 @@ import { resolveNavigationLineRange } from '~/lib/linkFragments'
 import { basename, detectFlavor, extname } from '~/lib/paths'
 import { readSelectedGitBlob } from '~/lib/readGitBlob'
 import { DiffModeToolbar } from './DiffModeToolbar'
+import { FileTable } from './FileTable'
 import * as styles from './FileViewer.css'
 import { HexView } from './HexView'
 import { effectiveHtmlMode, HtmlFileView } from './HtmlFileView'
 import { createImageViewport, ImageFileView } from './ImageFileView'
 import { MarkdownFileView } from './MarkdownFileView'
+import { SpreadsheetFileView } from './SpreadsheetFileView'
 import { TextFileView } from './TextFileView'
 import { UnsupportedFileView } from './UnsupportedFileView'
 import { useFileViewerSource } from './useFileViewerSource'
@@ -134,6 +139,8 @@ function binaryDiffMessageFromGit(
   }
   return `Binary file ${name} differs in the ${newSide}.`
 }
+
+const NO_TABLE_REASON = `LeapMux cannot show this file as a table. A table needs a complete, valid file with at most ${MAX_ARTIFACT_ROWS.toLocaleString('en')} rows, ${MAX_ARTIFACT_DELIMITED_COLUMNS} columns, and ${MAX_ARTIFACT_DELIMITED_CELLS.toLocaleString('en')} cells.`
 
 /** Map a file extension (with or without leading dot) to the matching ArtifactKind from the shared contract. */
 function inferArtifactKindFromExt(fileExt: string): ArtifactKind {
@@ -500,12 +507,21 @@ function FileViewerContent(props: FileViewerProps & { owner: { active: boolean }
     ? !loading() && !error()
     : !diffLoading() && !gitReadFailure()
 
-  // Markdown and SVG-image viewers expose a render/source/split toggle
+  /** The table of a CSV or TSV file, or undefined when the viewer must show its text. */
+  const delimitedTable = createMemo(() => {
+    const bytes = content()
+    return viewMode() === 'table' && bytes && !isTruncated()
+      ? parseDelimitedTable(ext() === 'tsv' ? 'tsv' : 'csv', new TextDecoder().decode(bytes))
+      : undefined
+  })
+  const tableShown = () => delimitedTable() !== undefined && requestedDisplayMode() !== 'source'
+
+  // Markdown, SVG-image and CSV viewers expose a render/source toggle
   // beside the FileActionsMenu in the file header. Other
   // modes show just the actions menu.
   const showViewToggle = () =>
     !loading() && !error() && isWorkingMode()
-    && (viewMode() === 'markdown' || (viewMode() === 'image' && isSvgExt(ext())))
+    && (viewMode() === 'markdown' || viewMode() === 'table' || (viewMode() === 'image' && isSvgExt(ext())))
 
   // The version that a ref mode shows, null when the file does not exist at the ref, or undefined in another state.
   function refVersion(): { version: GitVersionRead | null } | undefined {
@@ -708,6 +724,8 @@ function FileViewerContent(props: FileViewerProps & { owner: { active: boolean }
   const [staticRegion, setStaticRegion] = createSignal<HTMLElement>()
   const imageActions = createViewerActions()
   const imageViewport = createMemo(on([workerIdValue, filePathValue], createImageViewport))
+  // Keeps the page and the zoom while a changed file loads again.
+  const pdfView = createMemo(on([workerIdValue, filePathValue], () => ({ pdf: {} })))
   const positions = new Map<string, ViewerPosition>()
   // Capture before the SVG or Markdown layout disposes its Source pane.
   // Pierre removes its lines before the pane's own cleanup can read the offset.
@@ -730,6 +748,14 @@ function FileViewerContent(props: FileViewerProps & { owner: { active: boolean }
         return 'hex'
       if (viewMode() === 'markdown' || (viewMode() === 'image' && isSvgExt(ext())))
         return displayMode()
+      // The PDF view keeps its own scroll position.
+      if (viewMode() === 'pdf')
+        return undefined
+      if (viewMode() === 'table') {
+        return tableShown()
+          ? 'table'
+          : 'text'
+      }
       if (viewMode() !== 'html')
         return viewMode()
     }
@@ -779,6 +805,7 @@ function FileViewerContent(props: FileViewerProps & { owner: { active: boolean }
     navigating: () => isWorkingMode() && !!pendingNavigationTarget(),
     resolvePanes: root => ({
       preview: root.querySelector<HTMLElement>(`.${previewRegion}`),
+      table: root.querySelector<HTMLElement>(`.${styles.fileTable} .${artifactScroll}`),
     }),
     readPosition: key => positions.get(key) ?? readScrollEntry(key),
     onRestored(key, value) {
@@ -823,6 +850,12 @@ function FileViewerContent(props: FileViewerProps & { owner: { active: boolean }
     position.beforeReplacement()
   }
 
+  // A line of a CSV file exists only in its source.
+  createEffect(() => {
+    if (isWorkingMode() && tableShown() && pendingNavigationTarget())
+      props.onDisplayModeChange?.('source')
+  })
+
   // Binary and raster-image views cannot resolve anchors or lines: consume pending
   // targets silently for non-line fragments and warn only for explicit line targets.
   createEffect(() => {
@@ -833,6 +866,8 @@ function FileViewerContent(props: FileViewerProps & { owner: { active: boolean }
       return
     const isBinaryOrRaster = shouldShowUnsupported()
       || showAnyway()
+      || viewMode() === 'pdf'
+      || viewMode() === 'spreadsheet'
       || (viewMode() === 'image' && !isSvgExt(ext()))
     if (!isBinaryOrRaster)
       return
@@ -867,7 +902,18 @@ function FileViewerContent(props: FileViewerProps & { owner: { active: boolean }
         <Show when={showFileActions()}>
           <div class={styles.fileActions}>
             <Show when={showViewToggle()}>
-              <ViewToggle mode={displayMode()} onToggle={m => props.onDisplayModeChange?.(m)} showSplit />
+              <ViewToggle
+                mode={viewMode() !== 'table'
+                  ? displayMode()
+                  : tableShown()
+                    ? 'render'
+                    : 'source'}
+                onToggle={m => props.onDisplayModeChange?.(m)}
+                showSplit={viewMode() !== 'table'}
+                renderDisabledReason={viewMode() === 'table' && !delimitedTable()
+                  ? NO_TABLE_REASON
+                  : undefined}
+              />
             </Show>
             {imageActions.actions()}
             <Show
@@ -1071,7 +1117,35 @@ function FileViewerContent(props: FileViewerProps & { owner: { active: boolean }
                         : {})}
                     />
                   </Match>
-                  <Match when={viewMode() === 'text' && content()}>
+                  <Match when={tableShown() && delimitedTable()}>
+                    {table => (
+                      <FileTable
+                        table={table()}
+                        filePath={filePathValue()}
+                        visible={props.visible !== false}
+                        selectionDestination={props.selectionDestination}
+                      />
+                    )}
+                  </Match>
+                  <Match when={viewMode() === 'pdf' && content()}>
+                    <div class={styles.pdfView}>
+                      <ArtifactPdf
+                        bytes={content()!}
+                        title={basename(filePathValue(), flavor())}
+                        visible={props.visible !== false}
+                        view={pdfView()}
+                      />
+                    </div>
+                  </Match>
+                  <Match when={viewMode() === 'spreadsheet' && content()}>
+                    <SpreadsheetFileView
+                      bytes={content()!}
+                      filePath={filePathValue()}
+                      visible={props.visible !== false}
+                      selectionDestination={props.selectionDestination}
+                    />
+                  </Match>
+                  <Match when={(viewMode() === 'text' || viewMode() === 'table') && content()}>
                     <TextFileView
                       position={position}
                       viewerReadiness={viewerReadiness}

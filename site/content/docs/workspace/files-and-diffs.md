@@ -1,6 +1,6 @@
 ---
 title: "Files and Diffs"
-description: "See what an agent changed, compare versions of a file, send lines back to the agent with a comment, and preview Markdown, images, and HTML."
+description: "See what an agent changed, compare versions of a file, send lines back to the agent with a comment, and preview Markdown, images, HTML, tables, and PDF files."
 type: docs
 weight: 7
 ---
@@ -110,6 +110,9 @@ The **`⋯`** menu of a row has these actions:
 | Image | The image, which you can zoom and move | 5.25 MiB |
 | SVG | The image, the source, or both | 5.25 MiB |
 | HTML | **Preview** or **Source** | 10 MiB for the preview |
+| CSV and TSV | A table, or the source | 1 MiB, 2,000 rows, 128 columns, and 20,000 cells for the table |
+| Excel (`.xlsx`) | The values of one sheet, and a menu of the sheets | 10 MiB. A sheet shows at most 2,000 rows, 128 columns, 20,000 cells, and 1,048,576 characters |
+| PDF | The pages, with buttons to turn and zoom them | 10 MiB |
 | Any other file | A download button, and **Show Anyway** for the bytes | |
 
 LeapMux cuts a line after 1,000 characters. A button at the cut shows the rest of the line.
@@ -119,6 +122,14 @@ LeapMux cuts a line after 1,000 characters. A button at the cut shows the rest o
 In **Rendered View** and **Side-by-Side View**, a long Markdown file with two or more headings shows a floating **Contents** panel at the top right. It highlights your current section as you scroll, and a click jumps directly to that heading. On a wide pane the panel opens expanded, and **Minimize Table of Contents** collapses it to a **Show Table of Contents** icon button and remembers your choice for other files. On a narrow pane it starts minimized.
 
 To zoom an image, hold `⌘` or `Ctrl` and turn the scroll wheel, or pinch. Drag to move it.
+
+### Tables, spreadsheets, and PDF files
+
+A CSV or TSV file opens as a table, and its first row gives the names of the columns. Click the name of a column to sort by it. **Source View** shows the text of the file. When the file is above a limit, or its rows have different lengths, LeapMux shows the text only.
+
+An `.xlsx` file opens at its first sheet. Choose another one in the menu above the table. LeapMux shows the values that the spreadsheet program saved, without formulas, charts, and formatting. It leaves out empty rows, and says when a sheet is too large to show completely.
+
+LeapMux cannot show a PDF file or a spreadsheet that needs a password. Download the file to open it in another program.
 
 ### HTML files
 

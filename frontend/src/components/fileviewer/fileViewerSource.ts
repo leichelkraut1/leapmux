@@ -11,7 +11,7 @@ import { FILE_READ_LIMIT_BYTES } from '~/generated/contracts/file-read'
 import { GitFileRef } from '~/generated/proto/leapmux/v1/git_pb'
 import { uint8ArrayToBase64 } from '~/lib/base64'
 import { ChannelError } from '~/lib/channelError'
-import { detectFileViewModeFromExt, isBinaryContent, isHtmlExt, isImageExt, isLikelyBinaryExt } from '~/lib/fileType'
+import { detectFileViewModeFromExt, documentViewModeFromExt, isBinaryContent, isHtmlExt, isImageExt, isLikelyBinaryExt } from '~/lib/fileType'
 import { MAX_FILE_IMAGE_BYTES } from '~/lib/imageBlocks'
 import { extname } from '~/lib/paths'
 import { readSelectedGitBlob } from '~/lib/readGitBlob'
@@ -149,12 +149,36 @@ function verifiedSnapshot(
   }
 }
 
+function documentFitsPreview(totalSize: bigint): boolean {
+  return totalSize > 0n && totalSize <= BigInt(MAX_ARTIFACT_MARKUP_BYTES)
+}
+
 export async function readWorkingSnapshot(source: ViewerSource, signal: AbortSignal, hex: boolean): Promise<WorkingSnapshot> {
   const { workerId, filePath: path } = source
   const ext = extname(path)
   const binary = isLikelyBinaryExt(ext)
   const image = isImageExt(ext)
   const html = isHtmlExt(ext)
+  const readWhole = (maxBytes: number) => readWorkerFile({
+    workerId,
+    path,
+    signal,
+    maxBytes,
+    verifyPreview: true,
+  })
+  const documentMode = documentViewModeFromExt(ext)
+  if (documentMode && !hex) {
+    const response = await readWhole(MAX_ARTIFACT_MARKUP_BYTES)
+    if (documentFitsPreview(response.totalSize))
+      return verifiedSnapshot(response, documentMode, 'whole')
+    return {
+      mode: 'binary',
+      totalSize: response.totalSize,
+      modTime: response.modTime,
+      coverage: 'metadata',
+      bytes: null,
+    }
+  }
   if (binary && !hex) {
     return {
       ...await statWorkingFile(source, signal),
@@ -164,13 +188,6 @@ export async function readWorkingSnapshot(source: ViewerSource, signal: AbortSig
     }
   }
 
-  const readWhole = (maxBytes: number) => readWorkerFile({
-    workerId,
-    path,
-    signal,
-    maxBytes,
-    verifyPreview: true,
-  })
   let coverage: VerifiedSnapshot['coverage'] = 'prefix'
   let response
   if (!hex && (image || html)) {
@@ -238,6 +255,8 @@ export async function checkWorkingSnapshot(source: ViewerSource, old: WorkingSna
   if (old.coverage === 'metadata') {
     const info = await statWorkingFile(source, signal)
     if (old.mode === 'image' && info.totalSize <= BigInt(MAX_FILE_IMAGE_BYTES))
+      return undefined
+    if (documentViewModeFromExt(extname(source.filePath)) && documentFitsPreview(info.totalSize))
       return undefined
     return {
       ...old,

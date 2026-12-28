@@ -272,7 +272,7 @@ export function ArtifactPdfSurface(props: ArtifactPdfSurfaceProps): JSX.Element 
       setNumPages(0)
       setLoading(false)
       setError(name === 'PasswordException'
-        ? 'LeapMux cannot preview an encrypted PDF file. Choose Download Original to open it on this computer.'
+        ? 'LeapMux cannot preview an encrypted PDF file. Download the file to open it on this computer.'
         : 'The PDF file could not be rendered.')
     })
 

@@ -1,4 +1,5 @@
 import { globalStyle, style } from '@vanilla-extract/css'
+import { artifactPdfStage, artifactScroll, artifactStack } from '~/components/artifacts/artifacts.css'
 import { diffContainer } from '~/components/chat/diff/diffStyles.css'
 import { codeViewContainer } from '~/components/chat/markdownEditor/codeViewStyles.css'
 import * as viewer from '~/components/common/ViewerHeader.css'
@@ -31,6 +32,65 @@ export const htmlControls = style({
 
 export const htmlPreviewBody = style({
   padding: '0 var(--space-3) var(--space-3)',
+})
+
+/** Fills the pane, so that the table scrolls and not the pane around it. */
+export const fileTable = style({
+  boxSizing: 'border-box',
+  flex: 1,
+  minHeight: 0,
+  height: '100%',
+  padding: 'var(--space-3)',
+})
+
+globalStyle(`${fileTable} .${artifactScroll}`, {
+  height: '100%',
+  maxHeight: 'none',
+})
+
+export const spreadsheet = style({
+  display: 'flex',
+  flexDirection: 'column',
+  height: '100%',
+})
+
+export const spreadsheetControls = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 'var(--space-2)',
+  padding: 'var(--space-2) var(--space-3) 0',
+  fontSize: 'var(--text-7)',
+  color: 'var(--muted-foreground)',
+})
+
+// A fixed width, so that the length of a sheet name moves nothing.
+export const sheetMenu = style({
+  width: '16rem',
+  maxWidth: '100%',
+})
+
+export const spreadsheetStatus = style({
+  margin: 0,
+  padding: 'var(--space-3)',
+  fontSize: 'var(--text-7)',
+  color: 'var(--muted-foreground)',
+})
+
+/** Fills the pane, so that the page scrolls below its toolbar. */
+export const pdfView = style({
+  boxSizing: 'border-box',
+  height: '100%',
+  padding: 'var(--space-3)',
+})
+
+globalStyle(`${pdfView} .${artifactStack}`, {
+  height: '100%',
+})
+
+globalStyle(`${pdfView} .${artifactPdfStage}`, {
+  flex: 1,
+  minHeight: 0,
 })
 
 // Remove border/margin from diff views when used inside the file viewer.

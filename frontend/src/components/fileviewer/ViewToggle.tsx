@@ -9,7 +9,7 @@ import { Tooltip } from '~/components/common/Tooltip'
 import * as styles from './FileViewer.css'
 
 /**
- * Segmented view-mode toggle row used by markdown and SVG-image
+ * Segmented view-mode toggle row used by markdown, SVG-image and CSV
  * viewers. Positioning is owned by the parent — this component just
  * paints the button chrome.
  */
@@ -17,12 +17,15 @@ export function ViewToggle(props: {
   mode: FileDisplayMode
   onToggle: (mode: FileDisplayMode) => void
   showSplit?: boolean
+  /** Why the file has no rendered view. The button stays in place, disabled. */
+  renderDisabledReason?: string | undefined
 }): JSX.Element {
   return (
     <div class={styles.viewToggle}>
-      <Tooltip text="Rendered View" ariaLabel>
+      <Tooltip text={props.renderDisabledReason ?? 'Rendered View'} ariaLabel="Rendered View">
         <button
           type="button"
+          disabled={props.renderDisabledReason !== undefined}
           class={styles.viewToggleButton}
           classList={{ [styles.viewToggleActive]: props.mode === 'render' }}
           onClick={() => props.onToggle('render')}

@@ -27,7 +27,8 @@ const MARKDOWN_EXTENSIONS = new Set([
  * Extensions that we treat as binary up front, without ever fetching a
  * byte. Used by `FileViewer` to skip the 256 KiB probe read for files
  * we already know we can't render inline (archives, executables, office
- * docs, PDFs, fonts, media, databases, disk images).
+ * docs, PDFs, fonts, media, databases, disk images). A PDF or `.xlsx` file
+ * within the preview limit has a view of its own (`documentViewModeFromExt`).
  *
  * Membership is a deny-list signal only — the cost of a false positive
  * is a single user click on "Show anyway" to render the bytes anyway.
@@ -241,7 +242,19 @@ export function isBinaryContent(bytes: Uint8Array): boolean {
   return checkLen > 0 && nonPrintable / checkLen > 0.3
 }
 
-export type FileViewMode = 'text' | 'image' | 'binary' | 'markdown' | 'html'
+export type FileViewMode = 'text' | 'image' | 'binary' | 'markdown' | 'html' | 'table' | 'pdf' | 'spreadsheet'
+
+/** The preview of a complete binary document, or undefined for a file that has none. */
+export function documentViewModeFromExt(ext: string): 'pdf' | 'spreadsheet' | undefined {
+  switch (ext) {
+    case 'pdf':
+      return 'pdf'
+    case 'xlsx':
+      return 'spreadsheet'
+    default:
+      return undefined
+  }
+}
 
 export function isHtmlExt(ext: string): boolean {
   const normalized = ext.toLowerCase()
@@ -260,6 +273,8 @@ export function detectFileViewModeFromExt(ext: string, content: Uint8Array): Fil
     return 'binary'
   if (isHtmlExt(ext))
     return 'html'
+  if (ext === 'csv' || ext === 'tsv')
+    return 'table'
   return 'text'
 }
 
