@@ -14,6 +14,11 @@ const htmlPreviewSource = readFileSync(
   'utf8',
 )
 
+const pdfSource = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), 'ArtifactPdfSurface.css.ts'),
+  'utf8',
+)
+
 const librarySource = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), 'artifactsLibrary.css.ts'),
   'utf8',
@@ -100,6 +105,22 @@ describe('artifacts.css', () => {
     expect(scrollX).toContain(`overflowX: 'auto'`)
     expect(scrollX).toContain(`overflowY: 'hidden'`)
     expect(scrollX).toContain(`touchAction: 'pan-x pan-y'`)
+  })
+
+  it('keeps the proportions of a PDF page that is wider than its stage', () => {
+    const canvas = extractStyleCallBlock(pdfSource, 'artifactPdfCanvas')
+    expect(canvas).toContain(`maxWidth: 'none'`)
+    expect(canvas).toContain('flexShrink: 0')
+    expect(canvas).toContain(`marginInline: 'auto'`)
+    // Centered overflow on the left is out of reach of the scroll.
+    expect(extractStyleCallBlock(source, 'artifactPdfStage')).not.toContain('justifyContent')
+  })
+
+  it('sizes a table to its text so that many columns scroll sideways', () => {
+    const table = extractStyleCallBlock(source, 'artifactTable')
+    expect(table).toContain(`width: 'max-content'`)
+    expect(table).toContain(`minWidth: '100%'`)
+    expect(extractStyleCallBlock(source, 'artifactTableCell')).toContain('maxWidth:')
   })
 
   it('does not cap previewRegion with a viewport maxHeight inside scrollable tabs', () => {

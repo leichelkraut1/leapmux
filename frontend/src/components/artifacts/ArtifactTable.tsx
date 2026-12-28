@@ -7,7 +7,7 @@ import { Icon } from '~/components/common/Icon'
 import { IconButton } from '~/components/common/IconButton'
 import { base as iconButtonBase } from '~/components/common/IconButton.css'
 import { selectElement } from '~/components/common/selectionIntent'
-import { artifactActionOutline, artifactScroll, artifactScrollX, artifactSelectedRow, artifactTableCell, artifactTableCellWithAction, artifactTableSortButton } from './artifacts.css'
+import { artifactActionOutline, artifactScroll, artifactScrollX, artifactSelectedRow, artifactTable, artifactTableCell, artifactTableCellWithAction, artifactTableSortButton } from './artifacts.css'
 
 const INLINE_TABLE_ROW_LIMIT = 12
 
@@ -73,13 +73,14 @@ export function ArtifactTable(props: {
   return (
     <>
       <div class={`${markdownContent} ${props.inline ? artifactScrollX : artifactScroll}`}>
-        <table aria-label={props.table.title || 'Data'}>
+        <table class={artifactTable} aria-label={props.table.title || 'Data'}>
           <thead>
             <tr>
               <For each={props.table.columns}>
                 {(column, index) => (
                   <th
                     scope="col"
+                    class={artifactTableCell}
                     aria-sort={sort()?.column === index()
                       ? sort()?.direction
                       : undefined}

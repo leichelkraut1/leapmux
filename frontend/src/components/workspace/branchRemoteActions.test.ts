@@ -1,15 +1,15 @@
 import type { MessageInitShape } from '@bufbuild/protobuf'
 import type { BranchRef } from './workspaceTabTree.model'
 import { create } from '@bufbuild/protobuf'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { openExternalUrl } from '~/api/platformBridge'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { isTauriApp, openExternalUrl } from '~/api/platformBridge'
 import { workerGit } from '~/api/workerRpc'
 import { showInfoToast, showStickyWarnToast } from '~/components/common/Toast'
 import { BranchGitStateSchema, GetGitWorkingTreeStateResponseSchema, GitPublicationState, InspectBranchDeletionResponseSchema, PushBranchResponseSchema } from '~/generated/proto/leapmux/v1/git_pb'
 import { openPullRequest, pushBranch } from './branchRemoteActions'
 
 vi.mock('~/api/workerRpc', () => ({ workerGit: { inspectBranchDeletion: vi.fn(), getGitWorkingTreeState: vi.fn(), pushBranch: vi.fn() } }))
-vi.mock('~/api/platformBridge', () => ({ openExternalUrl: vi.fn() }))
+vi.mock('~/api/platformBridge', () => ({ isTauriApp: vi.fn(), openExternalUrl: vi.fn() }))
 const dismiss = vi.hoisted(() => vi.fn())
 vi.mock('~/components/common/Toast', () => ({ showInfoToast: vi.fn(() => dismiss), showStickyWarnToast: vi.fn() }))
 
@@ -30,11 +30,19 @@ function inspected(gitState: MessageInitShape<typeof BranchGitStateSchema>) {
   }))
 }
 
+function setUserActivation(isActive: boolean) {
+  vi.stubGlobal('navigator', { userActivation: { isActive } })
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(isTauriApp).mockReturnValue(false)
+  setUserActivation(true)
   vi.mocked(workerGit.getGitWorkingTreeState).mockResolvedValue(create(GetGitWorkingTreeStateResponseSchema))
   vi.mocked(workerGit.pushBranch).mockResolvedValue(create(PushBranchResponseSchema))
 })
+
+afterEach(() => vi.unstubAllGlobals())
 
 describe('pushBranch', () => {
   it('pushes from the folder of an open tab and reports the result', async () => {
@@ -93,7 +101,30 @@ describe('openPullRequest', () => {
     inspected({ publication: { destinationRef: 'refs/heads/me/fix', state: GitPublicationState.UP_TO_DATE } })
     await openPullRequest(ref, ORIGIN)
     expect(openExternalUrl).toHaveBeenCalledWith('https://github.com/o/r/compare/me/fix?expand=1')
-    expect(showInfoToast).not.toHaveBeenCalled()
+    // Only the progress toast, which is gone again.
+    expect(showInfoToast).toHaveBeenCalledExactlyOnceWith('Checking the branch…', undefined, { durationMs: 0 })
+    expect(dismiss).toHaveBeenCalledOnce()
+  })
+
+  // A browser blocks `window.open` without a message after the click expires.
+  it('offers a button when the inspection outlasts the click', async () => {
+    inspected({ publication: { destinationRef: 'refs/heads/fix', state: GitPublicationState.UP_TO_DATE } })
+    setUserActivation(false)
+    await openPullRequest(ref, ORIGIN)
+    expect(openExternalUrl).not.toHaveBeenCalled()
+    expect(dismiss).toHaveBeenCalledOnce()
+    const action = vi.mocked(showInfoToast).mock.lastCall?.[1]
+    expect(action?.label).toBe('Open Page')
+    action?.run()
+    expect(openExternalUrl).toHaveBeenCalledExactlyOnceWith('https://github.com/o/r/compare/fix?expand=1')
+  })
+
+  it('opens the page in the desktop app however old the click is', async () => {
+    inspected({ publication: { destinationRef: 'refs/heads/fix', state: GitPublicationState.UP_TO_DATE } })
+    setUserActivation(false)
+    vi.mocked(isTauriApp).mockReturnValue(true)
+    await openPullRequest(ref, ORIGIN)
+    expect(openExternalUrl).toHaveBeenCalledOnce()
   })
 
   it('asks for a push when origin has no copy of the branch', async () => {
@@ -107,7 +138,7 @@ describe('openPullRequest', () => {
     inspected({ publication: { destinationRef: 'refs/heads/fix', state: GitPublicationState.DIFFERENT } })
     await openPullRequest(ref, ORIGIN)
     expect(openExternalUrl).toHaveBeenCalledOnce()
-    expect(vi.mocked(showInfoToast).mock.calls[0]?.[0]).toContain('differ')
+    expect(vi.mocked(showInfoToast).mock.lastCall?.[0]).toContain('differ')
   })
 
   it('reports a failed inspection', async () => {
@@ -116,5 +147,6 @@ describe('openPullRequest', () => {
     await openPullRequest(ref, ORIGIN)
     expect(openExternalUrl).not.toHaveBeenCalled()
     expect(showStickyWarnToast).toHaveBeenCalledWith('Could not open the pull request page', failure)
+    expect(dismiss).toHaveBeenCalledOnce()
   })
 })

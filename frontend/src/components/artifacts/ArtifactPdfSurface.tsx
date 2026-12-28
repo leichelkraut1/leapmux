@@ -10,7 +10,7 @@ import { createComputed, createEffect, createSignal, on, onCleanup, Show, untrac
 import { Icon } from '~/components/common/Icon'
 import { createPdfWorker } from '~/lib/pdfWorkerClient'
 import { createRafResizeObserver } from '~/lib/resizeObserver'
-import { artifactPdfCanvas } from './ArtifactPdfSurface.css'
+import { artifactPdfCanvas, pdfToolbarNumber, pdfZoomLabel } from './ArtifactPdfSurface.css'
 import {
   artifactActionOutline,
   artifactPdfStage,
@@ -445,7 +445,11 @@ export function ArtifactPdfSurface(props: ArtifactPdfSurfaceProps): JSX.Element 
             <span>Prev</span>
           </button>
           <span class={artifactToolbarMeta} data-testid="pdf-page-indicator">
-            {`Page ${pageNumber()} / ${numPages()}`}
+            {'Page '}
+            <span class={pdfToolbarNumber} style={{ 'min-width': `${String(numPages()).length}ch`, 'text-align': 'end' }}>
+              {pageNumber()}
+            </span>
+            {` / ${numPages()}`}
           </span>
           <button
             type="button"
@@ -472,7 +476,7 @@ export function ArtifactPdfSurface(props: ArtifactPdfSurfaceProps): JSX.Element 
             aria-label="Reset Zoom"
             onClick={resetZoom}
           >
-            {`${Math.round(effectiveScale() * 100)}%`}
+            <span class={pdfZoomLabel}>{`${Math.round(effectiveScale() * 100)}%`}</span>
           </button>
           <button
             type="button"

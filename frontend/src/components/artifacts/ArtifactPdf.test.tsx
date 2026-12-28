@@ -185,6 +185,14 @@ afterEach(() => {
 })
 
 describe('ArtifactPdf', () => {
+  it('reserves the width of the longest page number, so that no button moves', async () => {
+    pdfMockState.numPages = 12
+    render(() => <ArtifactPdf bytes={new TextEncoder().encode('%PDF-1.7')} title="Long" visible />)
+    const indicator = await screen.findByTestId('pdf-page-indicator', undefined, { timeout: 5000 })
+    expect(indicator).toHaveTextContent('Page 1 / 12')
+    expect(indicator.querySelector('span')).toHaveStyle({ minWidth: '2ch' })
+  })
+
   it('loads safely with hardened options, copies bytes before transfer, navigates pages, zooms, and cleans up', async () => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(632)
     const callerBytes = new TextEncoder().encode('%PDF-1.7\nhello\n%%EOF\n')

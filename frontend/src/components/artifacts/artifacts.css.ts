@@ -750,7 +750,19 @@ export const artifactScrollX = style({
   minHeight: 0,
 })
 
+/**
+ * The table takes the width that its text needs, and its container scrolls
+ * sideways. A table that only fills the container shrinks each column to one
+ * letter, because the cells can break a word anywhere.
+ */
+export const artifactTable = style({
+  width: 'max-content',
+  minWidth: '100%',
+})
+
+/** The limit makes long text wrap. Columns still grow to fill a wide container. */
 export const artifactTableCell = style({
+  maxWidth: '16rem',
   whiteSpace: 'pre-wrap',
   overflowWrap: 'anywhere',
 })
@@ -825,9 +837,10 @@ export const artifactPanZoomInline = style({
   },
 })
 
+// The canvas centers itself with auto margins. `justifyContent: 'center'` would
+// put the left part of a page wider than the stage out of reach of the scroll.
 export const artifactPdfStage = style({
   display: 'flex',
-  justifyContent: 'center',
   alignItems: 'flex-start',
   overflow: 'auto',
   padding: 'var(--space-3)',

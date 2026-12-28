@@ -1,5 +1,5 @@
 import type { BranchRef } from './workspaceTabTree.model'
-import { openExternalUrl } from '~/api/platformBridge'
+import { isTauriApp, openExternalUrl } from '~/api/platformBridge'
 import { workerGit } from '~/api/workerRpc'
 import { showInfoToast, showStickyWarnToast } from '~/components/common/Toast'
 import { GitPublicationState } from '~/generated/proto/leapmux/v1/git_pb'
@@ -65,8 +65,13 @@ export async function pushBranch(ref: BranchRef): Promise<void> {
  *
  * The page knows only what origin has, so this stops when Git knows no copy of
  * the branch there. It never pushes by itself.
+ *
+ * A browser blocks a new tab without a message when the click is some seconds
+ * old, and the inspection can take longer. The page then opens from a button in
+ * a toast, because the click on that button is new. The desktop app has no such limit.
  */
 export async function openPullRequest(ref: BranchRef, originUrl: string): Promise<void> {
+  const dismissProgress = showInfoToast('Checking the branch…', undefined, { durationMs: 0 })
   try {
     const { branchName, gitState } = await inspectBranch(ref)
     const publication = gitState?.publication
@@ -82,9 +87,19 @@ export async function openPullRequest(ref: BranchRef, originUrl: string): Promis
     }
     if (publication?.state === GitPublicationState.DIFFERENT)
       showInfoToast('This branch and its copy on origin differ. Push your last commits to add them to the pull request.', undefined, { durationMs: 10_000 })
+    if (!isTauriApp() && !navigator.userActivation.isActive) {
+      showInfoToast(`The pull request page for ${branchName} is ready.`, {
+        label: 'Open Page',
+        run: () => void openExternalUrl(url),
+      }, { durationMs: 30_000 })
+      return
+    }
     await openExternalUrl(url)
   }
   catch (err) {
     showStickyWarnToast('Could not open the pull request page', err)
+  }
+  finally {
+    dismissProgress()
   }
 }
