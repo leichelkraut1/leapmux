@@ -17,7 +17,7 @@ import type { RepoGitStore } from '~/stores/repoGit'
 import type { SshHostsStore } from '~/stores/sshHosts.store'
 import type { Tab } from '~/stores/tab.types'
 import type { ConfirmedAttentionSeq } from '~/stores/tabAttentionAck.store'
-import type { TabMetadataStore } from '~/stores/tabMetadata.store'
+import type { TabMetadata, TabMetadataStore } from '~/stores/tabMetadata.store'
 import type { TabStatusStore } from '~/stores/tabStatus.store'
 import type { TabTunnelStore } from '~/stores/tabTunnel.store'
 import type { TabView } from '~/stores/tabView'
@@ -30,11 +30,14 @@ import { invalidateArtifactHistory } from '~/components/artifacts/artifactHistor
 import { dismissNotificationToast } from '~/components/common/Toast'
 import { AgentActivityState, AgentStatus } from '~/generated/proto/leapmux/v1/agent_pb'
 import { TabType as TabTypeEnum } from '~/generated/proto/leapmux/v1/common_pb'
+import { TabAttentionMode } from '~/generated/proto/leapmux/v1/tab_creation_pb'
 import { TerminalStatus } from '~/generated/proto/leapmux/v1/terminal_pb'
 import { AgentSettleCause } from '~/generated/proto/leapmux/v1/watch_pb'
-import { QuakePanelAction } from '~/generated/proto/leapmux/v1/worker_private_pb'
+import { QuakePanelAction, TabAttentionKind } from '~/generated/proto/leapmux/v1/worker_private_pb'
 import { clearPerTurnLiveState } from '~/hooks/agentEvents'
 import { AGENT_SETTLED_EVENT } from '~/lib/agentSettledEvent'
+import { showAttentionNotification } from '~/lib/attentionNotification'
+import { allowsAttentionKind } from '~/lib/attentionPolicy'
 import { storageAccountUserId } from '~/lib/browserStorage'
 import { isKeyPinRejectedError } from '~/lib/channelError'
 import { sameKeys } from '~/lib/sameKeys'
@@ -162,6 +165,30 @@ export interface UseWorkerPrivateStreamsOpts {
    */
   revealTab: (tab: Tab) => void
   revealWorkspace: (workspaceId: string) => void
+}
+
+/**
+ * The kind of the event that raised `evt.attentionSeq`. `evt.kind` can be older,
+ * because the Worker keeps the more severe kind, with its time, until the user
+ * acknowledges the tab.
+ */
+function newestAttentionKind(
+  evt: TabAttentionState,
+  previous: Pick<TabMetadata, 'attentionKind' | 'attentionOccurredAtMs'> | undefined,
+  hasPendingControl: boolean,
+): TabAttentionKind {
+  const isOldKind = evt.kind === previous?.attentionKind
+    && evt.occurredAtMs === previous.attentionOccurredAtMs
+  // The Worker sends the pending requests before the attention they raise.
+  if (hasPendingControl && (isOldKind || evt.kind === TabAttentionKind.COMPLETED))
+    return TabAttentionKind.INPUT
+  if (!isOldKind)
+    return evt.kind
+  // Only a request ranks below a finished turn, and this one is already gone.
+  // Below an error or an exit, the usual event is a finished turn.
+  return evt.kind === TabAttentionKind.COMPLETED
+    ? TabAttentionKind.UNSPECIFIED
+    : TabAttentionKind.COMPLETED
 }
 
 export interface WorkerBootstrapAttentionSnapshot {
@@ -529,6 +556,35 @@ export function useWorkerPrivateStreams(opts: UseWorkerPrivateStreamsOpts) {
           return !retiredTabIds.has(tabId)
         return record.workerId === workerId
       }
+      // Terminals stay out: their OSC alerts already show a notification. A
+      // delegated tab stays out too, because the user hears of its requests
+      // only when they escalate, and `DelegatedFailOpenMonitor` reports that.
+      const notifyAgentAttention = (agentId: string, kind: TabAttentionState['kind']) => {
+        const findTab = () => {
+          const tab = opts.view.getAgentTab(agentId)
+          return tab?.workerId === workerId
+            ? tab
+            : undefined
+        }
+        const tab = findTab()
+        if (!tab)
+          return
+        const policy = opts.view.attentionPolicyFor(tab)
+        if (policy.mode === TabAttentionMode.DELEGATED || !allowsAttentionKind(policy, kind))
+          return
+        showAttentionNotification({
+          tabId: agentId,
+          tabTitle: tabDisplayLabel(tab),
+          kind,
+          open: () => {
+            const current = isCurrent()
+              ? findTab()
+              : undefined
+            if (current)
+              opts.revealTab(current)
+          },
+        })
+      }
       const notificationAction = (destination: NotificationDestination | undefined): NotificationToastContent['destination'] => {
         const target = destination?.target
         if (target?.case === 'tab') {
@@ -882,8 +938,18 @@ export function useWorkerPrivateStreams(opts: UseWorkerPrivateStreamsOpts) {
               { attentionSeq: evt.attentionSeq, ackSeq: evt.ackSeq },
             )
           }
+          const tabId = evt.tab.tabId
+          // A bootstrap repeats old attention, and an acknowledgment repeats
+          // the sequence it acknowledges. Neither one is news.
+          const previous = opts.metadata.get(tabId)
+          const isNews = !streamEntry.bootstrapping
+            && evt.attentionSeq > evt.ackSeq
+            && evt.attentionSeq > (previous?.attentionSeq ?? 0n)
+          const newestKind = newestAttentionKind(evt, previous, streamEntry.trackedControlAgentIds.has(tabId))
           opts.metadata.applyTabAttentionState(workerId, evt)
           opts.onTabAttention?.(workerId, evt)
+          if (isNews && evt.tab.tabType === TabTypeEnum.AGENT)
+            notifyAgentAttention(tabId, newestKind)
         },
         onGitRepo: (evt) => {
           if (!isCurrent())

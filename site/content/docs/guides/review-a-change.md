@@ -44,7 +44,7 @@ Ask the agent. It knows the change, so it can write the commit message:
 Commit this change with a short message that says why. Then push the branch.
 ```
 
-LeapMux has no command for a pull request. Ask the agent to open one, or run the tool of your Git host in a terminal tab. With the GitHub CLI, for example:
+For a pull request, choose **Open Pull Request…** in the **`⋯`** menu of the checkout in the left sidebar. See [Commit and push the work](/docs/workspace/worktrees-and-branches/#commit-and-push-the-work). You can also ask the agent, or run the tool of your Git host in a terminal tab. With the GitHub CLI, for example:
 
 ```sh
 gh pr create --fill

@@ -90,7 +90,24 @@ Commit your changes before you switch to another branch. If you do not, Git eith
 Commit and Push in the Close Last Tab dialog saves all changes as one commit with the message `WIP` and pushes the branch.
 {{< /tip-of-the-day >}}
 
-Ask the agent to commit, or run `git` in a terminal tab. LeapMux has no command for a pull request. Ask the agent to open one, or run a tool such as `gh` in a terminal tab.
+You can ask the agent to commit, push, and open a pull request, or run `git` in a terminal tab. You can also use the **`⋯`** menu of the checkout in the left sidebar:
+
+1. Choose **Commit…**, and write a **Commit message**. **Include all changes** also adds new files. Clear it to commit only the changes that you staged.
+2. Click **Commit**. A message shows the new commit. If Git refuses, the dialog stays open and shows the reason.
+3. Choose **Push**. It pushes the branch to the remote with the name `origin`. A message shows the result.
+4. Choose **Open Pull Request…**. The page for a new pull request of this branch opens in your browser. Complete the form there.
+
+**Push** needs an open tab in the checkout, and it stops when the checkout has uncommitted changes. Commit them first. To push without them, run `git push` in a terminal tab.
+
+**Open Pull Request…** does not push. It stops when Git knows no copy of the branch on `origin`, so choose **Push** first. The page opens for GitHub and Gitea, and LeapMux builds its address from the address of `origin`. The item is disabled in these cases:
+
+- The repository has no remote with the name `origin`.
+- `origin` is on another Git host, such as GitLab or Bitbucket.
+- `origin` is an SSH address with a host name that has no dot, such as an alias from your SSH configuration.
+
+For an SSH address, LeapMux opens the page with `https` on the same host. If the web pages of your Git host have another address, open the page yourself.
+
+The menu below the message box has **Commit…** and **Push**, but not **Open Pull Request…**.
 
 The dialogs that close the last tab or delete a worktree have a button that saves the work first:
 

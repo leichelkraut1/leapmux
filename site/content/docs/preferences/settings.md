@@ -73,7 +73,7 @@ After your monospace fonts, LeapMux tries its bundled **Hack NF** font. The icon
 ## Notifications
 
 {{< tip-of-the-day >}}
-Turn on Desktop notifications in Preferences → Notifications on each device where you want to see `leapmux notify` messages and terminal alerts.
+Turn on Desktop notifications in Preferences → Notifications on each device where you want to know that an agent finished or needs your answer while LeapMux is hidden.
 {{< /tip-of-the-day >}}
 
 | Setting | Applies to | Default | What it does |
@@ -88,12 +88,15 @@ LeapMux does not play the sound every time:
 - LeapMux plays it at most once per minute.
 - A turn in which the agent used no tool makes no sound. A subagent or a muted tab makes no sound. A delegated tab makes no sound on turn end, and rings only when a pending question or approval escalates to you because its parent stops or stays idle (see [Tab notifications](/docs/workspace/tabs/#tab-notifications)).
 
-With **Desktop notifications** on, two things show a notification:
+With **Desktop notifications** on, three things show a notification:
 
+- An agent shows one while the LeapMux window is hidden, when it finishes, needs your answer, stops with an error, or exits. The notification shows the title of the tab and what happened, and never the text of a message. Click it to open the tab. A turn that failed also shows **Finished**.
 - A terminal alert (OSC 9, 777, or 99) shows one when that terminal is not on the screen and its notification mode is **Normal**. A terminal bell does not.
 - The command `leapmux notify` shows one while the LeapMux window is hidden, unless the sending tab is **Muted**.
 
-With the setting off, LeapMux shows these messages in its own window. LeapMux sends no push notifications, so a phone shows nothing while LeapMux is closed on it.
+The [notification mode of the tab](/docs/workspace/tabs/#tab-notifications) decides which agents can show one. LeapMux shows nothing later for an event that it missed while it had no connection. The [list of updates](/docs/workspace/workspaces/#see-which-tabs-need-you) still holds that event.
+
+With the setting off, LeapMux shows terminal alerts and `leapmux notify` messages in its own window, and agents only in the list of updates. LeapMux sends no push notifications, so a phone shows nothing while LeapMux is closed on it.
 
 ## Chat & Composer
 

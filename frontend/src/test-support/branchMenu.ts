@@ -20,6 +20,9 @@ export function stubBranchMutationActions(): StubBranchMutationActions {
   return {
     onChangeBranch: vi.fn(),
     onDeleteBranch: vi.fn(),
+    onCommit: vi.fn(),
+    onPush: vi.fn(),
+    onOpenPullRequest: vi.fn(),
   }
 }
 
@@ -54,6 +57,9 @@ export function stubBranchRefActions(): StubBranchRefActions {
   return {
     onChangeBranch: vi.fn(),
     onDeleteBranch: vi.fn(),
+    onCommit: vi.fn(),
+    onPush: vi.fn(),
+    onOpenPullRequest: vi.fn(),
   }
 }
 

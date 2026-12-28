@@ -124,12 +124,13 @@ export function classifyDelegatedParentHealth(
 }
 
 /**
- * Single source of truth for all five human-facing attention surfaces:
+ * Single source of truth for all six human-facing attention surfaces:
  * 1. Needs Attention queue (`attentionQueue.ts`)
  * 2. Unread dot and collapsed-parent roll-up (`tabView.ts`)
  * 3. Turn-end notification sound (`tabHierarchy.ts` / `useAgentSettled.ts`)
  * 4. Terminal bell / OSC OS notifications (`terminalEvents.ts`)
  * 5. Explicit `leapmux notify` user notifications (`useWorkerPrivateStreams.ts`)
+ * 6. Agent attention desktop notifications (`attentionNotification.ts`)
  */
 export function resolveTabAttentionPolicy(input: TabAttentionPolicyInput): TabAttentionSurfacePolicy {
   const mode = effectiveTabAttentionMode(input)

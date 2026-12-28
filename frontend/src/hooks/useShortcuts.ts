@@ -13,7 +13,7 @@ import type { TabSelectionStore } from '~/stores/tabSelection.store'
 import type { TabView } from '~/stores/tabView'
 import { createEffect, onCleanup } from 'solid-js'
 import { focusTabBarAfterClose } from '~/components/shell/tileLifecycle'
-import { openPreferences } from '~/components/shell/UserMenuState'
+import { openPreferences, setShowTranscriptSearch } from '~/components/shell/UserMenuState'
 import { TAB_TYPE_WIRE_TOKEN } from '~/generated/contracts/tab-types'
 import { TabType } from '~/generated/proto/leapmux/v1/common_pb'
 import { launchExternalApp, loadExternalApps, resolvePreferredExternalApp } from '~/lib/externalApps'
@@ -222,6 +222,9 @@ export function useShortcuts(props: UseShortcutsProps): void {
   cmd('app.newWorkspaceDialog', 'New Workspace Dialog', () => newWorkspaceDialog.open({}), 'App')
   cmd('app.openUsage', 'Open Usage', () => {
     void props.onOpenUsageTab?.()
+  }, 'App')
+  cmd('app.searchTranscripts', 'Search Transcripts', () => {
+    setShowTranscriptSearch(true)
   }, 'App')
   cmd('app.refreshNewTab', 'Refresh New Tab', () => {
     const draft = activeDraftIncludingImplicit()

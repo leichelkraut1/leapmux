@@ -242,7 +242,13 @@ describe('bindBranchActions', () => {
 
     bound.onChangeBranch(GitMode.CreateWorktree)
     bound.onDeleteBranch()
+    bound.onCommit()
+    bound.onPush()
+    bound.onOpenPullRequest('https://github.com/o/r')
 
+    expect(actions.onCommit).toHaveBeenCalledWith(ref)
+    expect(actions.onPush).toHaveBeenCalledWith(ref)
+    expect(actions.onOpenPullRequest).toHaveBeenCalledWith(ref, 'https://github.com/o/r')
     expect(actions.onChangeBranch).toHaveBeenCalledWith(ref, GitMode.CreateWorktree)
     expect(actions.onDeleteBranch).toHaveBeenCalledWith(ref)
   })

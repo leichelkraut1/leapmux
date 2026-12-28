@@ -94,6 +94,7 @@ An action that **Preferences → Keyboard Shortcuts** lists has the same name he
 | Open Preferences | `⌘,` | `Ctrl+,` | |
 | Open Usage | `⌘U` | `Ctrl+U` | On Windows and Linux, a focused terminal gets this key instead. |
 | New Workspace Dialog | `⌥⌘N` | `Ctrl+Alt+N` | |
+| Search Transcripts | `⌥⌘F` | `Ctrl+Alt+F` | [Searches the chats of all open agents](/docs/agents/transcript-navigation/#search-all-open-chats). A focused terminal or browser tab gets this key instead. |
 | Close a menu, a search, or a dialog | `Esc` | `Esc` | Closes one of them at a time. You cannot change this key. |
 
 ### Tabs
@@ -305,7 +306,7 @@ An entry can have a condition in `when`, such as `"when": "activeTabType == \"te
 
 | Group | IDs |
 | --- | --- |
-| App and workspaces | `app.openPreferences`, `app.openUsage`, `app.newWorkspaceDialog` |
+| App and workspaces | `app.openPreferences`, `app.openUsage`, `app.newWorkspaceDialog`, `app.searchTranscripts` |
 | Tabs | `app.newAgent`, `app.newTerminal`, `app.configureBrowserTab`, `app.closeActiveTab`, `app.reopenClosedTab`, `app.switchToTab1` to `app.switchToTab9`, `app.previousTab`, `app.nextTab`, `app.nextAttentionTab`, `app.toggleFloatingTab`, `app.locateActiveTab`, `app.togglePinTab` |
 | Launcher | `app.refreshNewTab`, `app.toggleLauncherFullView` |
 | Layout and view | `app.splitTileHorizontal`, `app.splitTileVertical`, `app.toggleLeftSidebar`, `app.toggleRightSidebar`, `app.scrollActiveTabPageUp`, `app.scrollActiveTabPageDown` |

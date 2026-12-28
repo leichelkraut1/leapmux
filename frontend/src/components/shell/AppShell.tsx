@@ -1,5 +1,5 @@
 import type { Component } from 'solid-js'
-import type { AppShellDialogStates, ChangeBranchState, DeleteBranchState, EmptyArchiveConfirmPayload, KeyPinConfirmState, NewTabTarget, NewWorkspacePayload, OpenChildArtifactState, OpenChildFileState, WorkspaceConfirmPayload } from './AppShellDialogs'
+import type { AppShellDialogStates, ChangeBranchState, CommitDialogState, DeleteBranchState, EmptyArchiveConfirmPayload, KeyPinConfirmState, NewTabTarget, NewWorkspacePayload, OpenChildArtifactState, OpenChildFileState, WorkspaceConfirmPayload } from './AppShellDialogs'
 import type { ArchivedPreviewState } from './ArchivedPreviewDialog'
 import type { SidebarElementsOpts } from './SidebarElements'
 import type { TabContext } from './tabContext'
@@ -20,6 +20,7 @@ import type { ArtifactAddress, ArtifactGroupAddress } from '~/generated/proto/le
 import type { UserSyncBootstrap, UserSyncDelta } from '~/generated/proto/leapmux/v1/user_sync_pb'
 import type { LinkConfirmState, UntrustedLinkTrustAction } from '~/hooks/createLinkConfirm'
 import type { ChangeBranchMode } from '~/hooks/useGitModeState'
+import type { TranscriptHit } from '~/lib/transcriptSearch'
 import type { UntrustedLinkHandler } from '~/lib/untrustedLinks'
 import type { WorkerTrustScope } from '~/lib/workerTrustScope'
 import type { FatalCloseInfo } from '~/lib/wsCloseCodes'
@@ -54,6 +55,7 @@ import { ApproveWorkerDialog } from '~/components/workers/ApproveWorkerDialog'
 import { createTabTunnelActions } from '~/components/workers/tabTunnelActions'
 import { WorkerLifecycleDialog } from '~/components/workers/WorkerLifecycleDialog'
 import { buildAttentionQueue } from '~/components/workspace/attentionQueue'
+import { openPullRequest, pushBranch } from '~/components/workspace/branchRemoteActions'
 import { isWorkspaceExpanded, setWorkspacesExpanded } from '~/components/workspace/expandedWorkspaces'
 import { sectionFilterQuery, setSectionFilterQuery } from '~/components/workspace/workspaceListState'
 import { startPointDialogSetup } from '~/components/workspace/workspaceStartPoint'
@@ -67,6 +69,7 @@ import { useWorkspace } from '~/context/WorkspaceContext'
 import { TabType } from '~/generated/proto/leapmux/v1/common_pb'
 import { SectionType, Sidebar } from '~/generated/proto/leapmux/v1/section_pb'
 import { TabAttentionMode } from '~/generated/proto/leapmux/v1/tab_creation_pb'
+import { TabAttentionKind } from '~/generated/proto/leapmux/v1/worker_private_pb'
 import { WorkerLifecycleAction } from '~/generated/proto/leapmux/v1/worker_system_pb'
 import { createDialogState } from '~/hooks/createDialogState'
 import { createLinkConfirm } from '~/hooks/createLinkConfirm'
@@ -83,6 +86,7 @@ import { useWorkspaceConnection } from '~/hooks/useWorkspaceConnection'
 import { isTabOnScreen } from '~/hooks/watchPlan'
 import { scheduleDeferredFrame } from '~/lib/animationFrame'
 import { assertNever } from '~/lib/assertNever'
+import { showAttentionNotification } from '~/lib/attentionNotification'
 import { effectiveTabAttentionMode, isTabAttentionSuppressed } from '~/lib/attentionPolicy'
 import { BOOT_PHASE_READY, BOOT_SPLASH_ENTER_MS, setBootPhase, setBootShell } from '~/lib/bootSplashTheme'
 import { onStorageAccountChange, storageAccountId } from '~/lib/browserStorage'
@@ -111,6 +115,7 @@ import { printConsoleBanner } from '~/lib/systemInfo'
 import { tabPayloadView } from '~/lib/tabPayload'
 import { runTabSwitchTrace } from '~/lib/tabSwitchPerf'
 import { DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS } from '~/lib/terminal'
+import { messageIdOfHit } from '~/lib/transcriptSearch'
 import { interceptUntrustedLinkClicks } from '~/lib/untrustedLinkClicks'
 import { generateSlug } from '~/lib/wordSlugs'
 import { isWorkerKnownOnline, onlineWorkerIdSet, workerOnlineState } from '~/lib/workerLiveness'
@@ -182,6 +187,7 @@ import { createTabBusyProbe } from './tabBusyProbe'
 import { TabDragProvider } from './TabDragContext'
 import { focusTile as focusTileShared } from './tileLifecycle'
 import { createTileRenderer } from './TileRenderer'
+import { TranscriptSearchDialog } from './TranscriptSearchDialog'
 import { createTurnEndRefreshGate } from './turnEndRefresh'
 import { useAgentOperations } from './useAgentOperations'
 import { useAgentSettled } from './useAgentSettled'
@@ -192,6 +198,7 @@ import { useFloatingWindowOps } from './useFloatingWindowOps'
 import { useFocusInvariant } from './useFocusInvariant'
 import { useLauncher } from './useLauncher'
 import { useLayoutRuntime } from './useLayoutRuntime'
+import { setShowTranscriptSearch, showTranscriptSearch } from './UserMenuState'
 import { useTabCreation } from './useTabCreation'
 import { useTabHydrators } from './useTabHydrators'
 import { useTabOperations } from './useTabOperations'
@@ -582,6 +589,7 @@ export const AppShell: Component = () => {
   const setGoalDialog = createDialogState<SetGoalState>()
   const changeBranchDialog = createDialogState<ChangeBranchState>()
   const deleteBranchDialog = createDialogState<DeleteBranchState>()
+  const commitDialog = createDialogState<CommitDialogState>()
   // Both branch surfaces -- the sidebar's branch row and the composer's branch
   // chip -- run the same actions from the same BranchRef, so the adapters are
   // defined once. A field added to either dialog state then reaches both.
@@ -1587,6 +1595,7 @@ export const AppShell: Component = () => {
     setGoal: setGoalDialog,
     changeBranch: changeBranchDialog,
     deleteBranch: deleteBranchDialog,
+    commit: commitDialog,
     reparentTab: reparentDialog,
     openChildFile: openChildFileDialog,
     openChildArtifact: openChildArtifactDialog,
@@ -1630,7 +1639,22 @@ export const AppShell: Component = () => {
   delegatedFailOpen.useAlerts({
     isLayoutBootstrapped: isBootstrapped,
     isWorkerBootstrapped: workerStreamStatus.hasBootstrapped,
-    onFailOpenActivated: agentSettled.playAlertSound,
+    onFailOpenActivated: (tabId) => {
+      agentSettled.playAlertSound(tabId)
+      const tab = tabView.getAgentTab(tabId)
+      if (!tab)
+        return
+      showAttentionNotification({
+        tabId,
+        tabTitle: tabDisplayLabel(tab),
+        kind: TabAttentionKind.INPUT,
+        open: () => {
+          const current = tabView.getAgentTab(tabId)
+          if (current)
+            revealTab(current)
+        },
+      })
+    },
   })
 
   function waitForProjectedTile(workspaceId: string, draftId: string, generation: number): Promise<{ workspaceId: string, tileId: string } | undefined> {
@@ -2627,6 +2651,14 @@ export const AppShell: Component = () => {
         ...(worktreeTabReview !== undefined && { worktreeTabReview }),
       })
     },
+    onCommit: ref => commitDialog.open({
+      workerId: ref.workerId,
+      gitToplevel: ref.gitToplevel,
+      branchName: ref.branchName,
+      isWorktree: ref.isWorktree,
+    }),
+    onPush: ref => void pushBranch(ref),
+    onOpenPullRequest: (ref, originUrl) => void openPullRequest(ref, originUrl),
   }
 
   // Handle workspace deletion cleanup. Selection fallback is owned solely by
@@ -3416,6 +3448,16 @@ export const AppShell: Component = () => {
     return tileRenderer.revealArtifactOrigin(workerId, agentId, messageSeq, messageId, signal)
   }
 
+  const openTranscriptHit = async (hit: TranscriptHit) => {
+    setShowTranscriptSearch(false)
+    const messageId = await messageIdOfHit(hit).catch(() => undefined)
+    if (messageId === undefined)
+      showWarnToast('The message is unavailable.')
+    else
+      await handleSidebarRevealArtifactOrigin(hit.workerId, hit.agentId, hit.seq, messageId)
+  }
+  onCleanup(() => setShowTranscriptSearch(false))
+
   // Sidebar element factories
   // Use getters for reactive values so that LeftSidebar/RightSidebar props
   // remain reactive when accessed through the intermediate opts object.
@@ -3911,6 +3953,19 @@ export const AppShell: Component = () => {
                     )}
                   </Show>
                   <WorkerLifecycleDialog controller={workerLifecycle} />
+                  <Show when={showTranscriptSearch()}>
+                    <TranscriptSearchDialog
+                      onlineWorkerIds={() => [...onlineWorkerIdSet(workerSection.workers())]}
+                      workspaceTitleOf={(workerId, agentId) => {
+                        const tab = tabView.getAgentTab(agentId)
+                        return tab?.workerId === workerId
+                          ? workspaceStore.state.workspaces.find(w => w.id === tab.workspaceId)?.title
+                          : undefined
+                      }}
+                      onOpenHit={hit => void openTranscriptHit(hit)}
+                      onClose={() => { setShowTranscriptSearch(false) }}
+                    />
+                  </Show>
 
                   <Show when={bootSplashMounted()}>
                     <div

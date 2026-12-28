@@ -1,11 +1,11 @@
 ---
 title: "Find a Place in a Long Chat"
-description: "Find your prompts, the errors, and the first new message in a long agent chat with the header, the outline, the scroll rail, and keyboard shortcuts."
+description: "Find your prompts, the errors, and the first new message in a long agent chat, and search the text of all open chats."
 type: docs
 weight: 6
 ---
 
-This page shows how to find a place in a long chat: one of your prompts, an error, or the first message that is new to you. All of it works for the whole chat, also for old messages that the browser did not load yet.
+This page shows how to find a place in a long chat: one of your prompts, an error, or the first message that is new to you. All of it works for the whole chat, also for old messages that the browser did not load yet. To find text in any of your chats, [search all open chats](#search-all-open-chats).
 
 LeapMux marks the important places of a chat. A marked place is a *landmark*: your prompts and answers, the end of each turn, errors, reports of subagents, and compactions of the context.
 
@@ -93,6 +93,25 @@ LeapMux remembers how far you read in each agent tab. When you come back after 1
 {{< screenshot src="transcript-read-position" alt="A chat with the button New since 17:55 in the header, a teal line on the scroll rail, and a divider with the text New since 17:55 above the first new prompt" caption="The same mark is in the header, in the chat, and on the scroll rail." >}}
 
 A line with the same text divides the old messages from the new ones in the chat and in the outline. An archived workspace does not show these marks.
+
+## Search all open chats
+
+{{< tip-of-the-day >}}
+Press [[cmd:app.searchTranscripts]] to search the chats of all your open agents, on every online Worker.
+{{< /tip-of-the-day >}}
+
+1. Open the **Menu** button (☰) and choose **Search Transcripts…**, or press `⌥⌘F` / `Ctrl+Alt+F`.
+2. Type a part of a prompt or of an agent's answer. Capital letters make no difference.
+3. Click a match to open its tab at that message.
+
+The matches of all online Workers show in one list with the newest first. Each match shows the agent, the workspace, and the Worker. The list appears when every Worker answered. If a Worker cannot answer, the line above the list names it, and you still see the matches of the others.
+
+The search has these limits:
+
+- It covers open agents only. It does not find a session after you close its tab.
+- It reads prompts and answers, but no tool calls.
+- Each Worker returns at most 50 matches, and it searches the newest 5,000 messages of each agent. **Older matches can be missing** appears when a Worker reached a limit.
+- You cannot open a match that shows **No open tab**, such as one from a subagent whose view you closed.
 
 ## Use the command line
 

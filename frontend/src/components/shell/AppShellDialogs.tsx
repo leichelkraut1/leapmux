@@ -28,6 +28,7 @@ import { UntrustedLinkDialog } from '~/components/common/UntrustedLinkDialog'
 import { SetGoalDialog } from '~/components/goal/SetGoalDialog'
 import { tabGitToplevelForKey } from '~/components/workspace/branchKeys'
 import { ChangeBranchDialog } from '~/components/workspace/ChangeBranchDialog'
+import { CommitDialog } from '~/components/workspace/CommitDialog'
 import { DeleteBranchDialog } from '~/components/workspace/DeleteBranchDialog'
 import { NewWorkspaceDialog } from '~/components/workspace/NewWorkspaceDialog'
 import { getLayoutBridge, tabParentEligibility } from '~/lib/layout'
@@ -94,6 +95,11 @@ export interface ChangeBranchState extends RepoRef {
    * offers one item per mode, so the item the user picked decides the radio.
    */
   initialMode: ChangeBranchMode
+}
+
+export interface CommitDialogState extends RepoRef {
+  branchName: string | null
+  isWorktree: boolean
 }
 
 export interface DeleteBranchState extends RepoRef {
@@ -178,6 +184,7 @@ export interface AppShellDialogStates {
   setGoal: DialogState<SetGoalState>
   changeBranch: DialogState<ChangeBranchState>
   deleteBranch: DialogState<DeleteBranchState>
+  commit?: DialogState<CommitDialogState> | undefined
   reparentTab?: DialogState<Tab> | undefined
   openChildFile?: DialogState<OpenChildFileState> | undefined
   openChildArtifact?: DialogState<OpenChildArtifactState> | undefined
@@ -483,6 +490,22 @@ export const AppShellDialogs: Component<AppShellDialogsProps> = (props) => {
             />
           )
         }}
+      </Show>
+
+      <Show when={props.dialogs.commit?.value()} keyed>
+        {state => (
+          <CommitDialog
+            workerId={state.workerId}
+            gitToplevel={state.gitToplevel}
+            branchName={state.branchName}
+            isWorktree={state.isWorktree}
+            onCommitted={() => void props.repoGitStore.refresh(state.workerId, state.gitToplevel).catch(() => {})}
+            onClose={() => {
+              if (props.dialogs.commit?.value() === state)
+                props.dialogs.commit.close()
+            }}
+          />
+        )}
       </Show>
 
       <Show when={props.dialogs.reparentTab?.value()} keyed>

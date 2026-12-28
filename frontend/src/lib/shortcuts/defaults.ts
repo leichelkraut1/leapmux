@@ -26,6 +26,7 @@ export const WORKSPACE_KEYBINDINGS: readonly Keybinding[] = [
   { key: '$mod+Shift+f', command: 'app.toggleLauncherFullView', when: 'launcherExpandable && !dialogOpen' },
   { key: '$mod+Alt+n', command: 'app.newWorkspaceDialog', when: '!dialogOpen' },
   { key: '$mod+u', command: 'app.openUsage', when: '!dialogOpen && (!terminalFocused || platform == "mac")' },
+  { key: '$mod+Alt+f', command: 'app.searchTranscripts', when: '!terminalFocused && !browserFocused && !dialogOpen' },
   { key: '$mod+Shift+o', command: 'app.toggleFloatingTab', when: '!dialogOpen' },
   { key: '', command: 'app.togglePinTab', when: '!dialogOpen' },
   // Refresh New Tab precedes Refresh Directory Tree because `resolve` picks

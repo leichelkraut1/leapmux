@@ -194,6 +194,8 @@ vi.mock('~/lib/workerPrivateEvents', async importOriginal => ({
 // what the stream hands them.
 const showUserNotification = vi.hoisted(() => vi.fn())
 vi.mock('~/lib/userNotification', () => ({ showUserNotification }))
+const showAttentionNotification = vi.hoisted(() => vi.fn())
+vi.mock('~/lib/attentionNotification', () => ({ showAttentionNotification }))
 const dismissNotificationToast = vi.hoisted(() => vi.fn())
 vi.mock('~/components/common/Toast', async importOriginal => ({
   ...await importOriginal<typeof import('~/components/common/Toast')>(),
@@ -204,6 +206,7 @@ beforeEach(() => {
   opened.length = 0
   mockOpen.mockClear()
   showUserNotification.mockClear()
+  showAttentionNotification.mockClear()
   dismissNotificationToast.mockClear()
 })
 afterEach(() => setLayoutBridge(null))
@@ -1740,6 +1743,112 @@ describe('useWorkerPrivateStreams commands and statuses', () => {
       streamOf,
     }
   }
+
+  function attention(tabId: string, attentionSeq: bigint, opts: { ackSeq?: bigint, kind?: ProtoTabAttentionKind, occurredAtMs?: bigint, tabType?: TabType } = {}) {
+    return create(TabAttentionStateSchema, {
+      tab: { tabType: opts.tabType ?? TabType.AGENT, tabId },
+      attentionSeq,
+      ackSeq: opts.ackSeq ?? 0n,
+      kind: opts.kind ?? ProtoTabAttentionKind.COMPLETED,
+      occurredAtMs: opts.occurredAtMs ?? attentionSeq,
+    })
+  }
+  const bootstrapComplete = () => create(WorkerBootstrapCompleteSchema, { workerBootId: 'boot-1' })
+
+  it('notifies for each new live attention of an agent, and never for a replay', async () => {
+    await createRoot(async (dispose) => {
+      try {
+        const s = mountTwoWorkers()
+        await flush()
+        const stream = s.streamOf('w1')
+        stream.onSubscribed()
+        stream.onTabAttention(attention('a1', 1n))
+        stream.onBootstrapComplete(bootstrapComplete())
+        // The same event again, and its acknowledgment.
+        stream.onTabAttention(attention('a1', 1n))
+        stream.onTabAttention(attention('a1', 1n, { ackSeq: 1n }))
+        expect(showAttentionNotification).not.toHaveBeenCalled()
+
+        stream.onTabAttention(attention('a1', 2n, { ackSeq: 1n, kind: ProtoTabAttentionKind.INPUT }))
+        expect(showAttentionNotification).toHaveBeenCalledExactlyOnceWith({
+          tabId: 'a1',
+          tabTitle: 'Builder',
+          kind: ProtoTabAttentionKind.INPUT,
+          open: expect.any(Function),
+        })
+        const notification = showAttentionNotification.mock.calls[0]?.[0] as { open: () => void }
+        notification.open()
+        expect(s.revealTab).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'a1' }))
+
+        // A reconnect replays what happened while the stream was down.
+        stream.onDisconnected?.()
+        stream.onSubscribed()
+        stream.onTabAttention(attention('a1', 3n))
+        stream.onBootstrapComplete(bootstrapComplete())
+        expect(showAttentionNotification).toHaveBeenCalledTimes(1)
+        stream.onTabAttention(attention('a1', 4n))
+        expect(showAttentionNotification).toHaveBeenCalledTimes(2)
+      }
+      finally { dispose() }
+    })
+  })
+
+  // The Worker keeps the more severe kind, and its time, while it is unread.
+  it.each([
+    { name: 'a question after an unread finish', kept: ProtoTabAttentionKind.COMPLETED, pending: true, expected: ProtoTabAttentionKind.INPUT },
+    { name: 'a question after an unread error', kept: ProtoTabAttentionKind.ERROR, pending: true, expected: ProtoTabAttentionKind.INPUT },
+    { name: 'a finish after an unread error', kept: ProtoTabAttentionKind.ERROR, pending: false, expected: ProtoTabAttentionKind.COMPLETED },
+    { name: 'a finish after an unread exit', kept: ProtoTabAttentionKind.EXIT, pending: false, expected: ProtoTabAttentionKind.COMPLETED },
+    { name: 'an answered question after an unread finish', kept: ProtoTabAttentionKind.COMPLETED, pending: false, expected: undefined },
+  ])('notifies for the newest event and not the kept kind: $name', async ({ kept, pending, expected }) => {
+    await createRoot(async (dispose) => {
+      try {
+        const s = mountTwoWorkers()
+        await flush()
+        const stream = s.streamOf('w1')
+        stream.onSubscribed()
+        stream.onBootstrapComplete(bootstrapComplete())
+        stream.onTabAttention(attention('a1', 1n, { kind: kept, occurredAtMs: 10n }))
+        expect(showAttentionNotification).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind: kept }))
+        showAttentionNotification.mockClear()
+
+        if (pending) {
+          stream.onAgentControls(create(AgentControlsStateSchema, {
+            agentId: 'a1',
+            requests: [create(AgentControlRequestSchema, { requestId: 'r1' })],
+          }))
+        }
+        stream.onTabAttention(attention('a1', 2n, { kind: kept, occurredAtMs: 10n }))
+        expect(showAttentionNotification.mock.calls.map(([n]) => n.kind)).toEqual(expected === undefined ? [] : [expected])
+
+        // A new error or exit still states itself while the request waits.
+        showAttentionNotification.mockClear()
+        stream.onTabAttention(attention('a1', 3n, { kind: ProtoTabAttentionKind.ERROR, occurredAtMs: 30n }))
+        expect(showAttentionNotification).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind: ProtoTabAttentionKind.ERROR }))
+      }
+      finally { dispose() }
+    })
+  })
+
+  it('leaves out the live attention of a terminal, a muted agent, and a delegated agent', async () => {
+    await createRoot(async (dispose) => {
+      try {
+        const s = mountTwoWorkers()
+        s.publisher.publish(TabType.TERMINAL, 't1', { workerId: 'w1' })
+        s.publisher.publish(TabType.AGENT, 'a-muted', { workerId: 'w1', attentionMode: 3 })
+        s.publisher.publish(TabType.AGENT, 'a-delegated', { workerId: 'w1', parentTabId: 'a1', attentionMode: 2 })
+        await flush()
+        const stream = s.streamOf('w1')
+        stream.onSubscribed()
+        stream.onBootstrapComplete(bootstrapComplete())
+        stream.onTabAttention(attention('t1', 1n, { tabType: TabType.TERMINAL, kind: ProtoTabAttentionKind.EXIT }))
+        stream.onTabAttention(attention('a-muted', 1n))
+        stream.onTabAttention(attention('a-delegated', 1n, { kind: ProtoTabAttentionKind.INPUT }))
+        expect(showAttentionNotification).not.toHaveBeenCalled()
+      }
+      finally { dispose() }
+    })
+  })
 
   it('shows a notification with the title of the tab that sent it', async () => {
     await createRoot(async (dispose) => {

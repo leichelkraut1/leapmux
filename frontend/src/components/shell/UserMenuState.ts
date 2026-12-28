@@ -143,6 +143,8 @@ export const PreferencesAddress: Component = () => {
 
 const [showAboutDialog, setShowAboutDialog] = createSignal(false)
 const [showTroubleshootingDialog, setShowTroubleshootingDialog] = createSignal(false)
+/** The workspace shell mounts this dialog, because a match opens in its tabs. */
+const [showTranscriptSearch, setShowTranscriptSearch] = createSignal(false)
 
 function openPreferencesTarget(category: PreferencesTargetCategory, route?: string): void {
   clearPreferencesTarget()
@@ -229,7 +231,9 @@ export function closePreferences(): void {
 
 export {
   setShowAboutDialog,
+  setShowTranscriptSearch,
   setShowTroubleshootingDialog,
   showAboutDialog,
+  showTranscriptSearch,
   showTroubleshootingDialog,
 }

@@ -201,10 +201,16 @@ describe('BranchContextMenu', () => {
         item.tagName === 'HR'
           ? 'divider'
           : item.textContent?.trim())
-      expect(items.slice(0, 7)).toEqual([
+      expect(items.slice(0, 12)).toEqual([
         'Switch to Branch…',
         'Create New Branch…',
         'Create New Worktree…',
+        'divider',
+        'Commit…',
+        'Push',
+        'Open Pull Request…',
+        // The hidden description of the disabled item. It takes no space.
+        'This repository has no remote named origin.',
         'divider',
         'Mention in Chat',
         'divider',
@@ -646,5 +652,62 @@ describe('BranchContextMenu repository section', () => {
 
     expect(screen.queryByText('Repository')).not.toBeInTheDocument()
     expect(screen.getByText('Agents')).toBeInTheDocument()
+  })
+})
+
+describe('BranchContextMenu commit, push and pull request items', () => {
+  function renderItems(options: { originUrl?: string, branchName?: string, disabledReason?: string, branchMutationDisabledReason?: string }) {
+    const actions = stubBranchMenuActions()
+    const { originUrl, ...menu } = options
+    render(withPreferences(() => (
+      <BranchContextMenu
+        isWorktree={false}
+        workerId="w-1"
+        actions={actions}
+        {...menu}
+        {...(originUrl !== undefined
+          ? { repository: () => ({ gitToplevel: '/repo', originUrl, isLocal: false }) }
+          : {})}
+      />
+    )))
+    return { actions, trigger: screen.getByRole('button') }
+  }
+
+  it('fires each action', async () => {
+    const { actions, trigger } = renderItems({ originUrl: 'https://github.com/o/r', branchName: 'fix' })
+    await clickItem(trigger, 'Commit…')
+    await clickItem(trigger, 'Push')
+    await clickItem(trigger, 'Open Pull Request…')
+    expect(actions.onCommit).toHaveBeenCalledOnce()
+    expect(actions.onPush).toHaveBeenCalledOnce()
+    expect(actions.onOpenPullRequest).toHaveBeenCalledExactlyOnceWith('https://github.com/o/r')
+  })
+
+  it('disables only the pull request for a remote that it does not recognize', async () => {
+    const { trigger } = renderItems({ originUrl: 'https://gitlab.com/o/r', branchName: 'fix' })
+    await openMenu(trigger)
+    expect(menuItem('Open Pull Request…')).toBeDisabled()
+    expect(menuItem('Push')).not.toBeDisabled()
+  })
+
+  it('offers the first commit of a repository that has none', async () => {
+    const { trigger } = renderItems({ originUrl: '', branchMutationDisabledReason: 'This repository has no commits yet' })
+    await openMenu(trigger)
+    expect(menuItem('Commit…')).not.toBeDisabled()
+    expect(menuItem('Push')).toBeDisabled()
+    expect(menuItem('Open Pull Request…')).toBeDisabled()
+  })
+
+  it('disables all three while the Worker is offline', async () => {
+    const { trigger } = renderItems({ originUrl: 'https://github.com/o/r', branchName: 'fix', disabledReason: 'offline' })
+    await openMenu(trigger)
+    for (const label of ['Commit…', 'Push', 'Open Pull Request…'])
+      expect(menuItem(label)).toBeDisabled()
+  })
+
+  it('omits the pull request without a repository', async () => {
+    const { trigger } = renderItems({ branchName: 'fix' })
+    await openMenu(trigger)
+    expect(screen.queryByText('Open Pull Request…')).toBeNull()
   })
 })

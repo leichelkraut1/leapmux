@@ -43,8 +43,8 @@ Hover over the tab title or the badge to see the full title, status, and progres
 
 Right-click an agent or a terminal tab and open **Notifications** to choose how LeapMux alerts you for that tab:
 
-- **Normal:** Shows the unread dot, the [list of updates](/docs/workspace/workspaces/#see-which-tabs-need-you), the turn-end sound, and desktop alerts for terminals. Tabs that you open in the app start in this mode, including child tabs.
-- **Delegated to Parent:** Available on a [child tab](/docs/workspace/open-a-tab/#open-a-child-tab). Suppresses the unread dot, the list of updates, the turn-end sound, and terminal desktop alerts while the parent tab is active. If the child waits for an approval prompt or a question and the parent stops or stays idle, LeapMux surfaces that prompt to you. Sending a message or typing into the tab switches it back to **Normal**. Moving the tab to the top level or to another workspace without its parent also switches it to **Normal**.
+- **Normal:** Shows the unread dot, the [list of updates](/docs/workspace/workspaces/#see-which-tabs-need-you), the turn-end sound, and [desktop notifications](/docs/preferences/settings/#notifications). Tabs that you open in the app start in this mode, including child tabs.
+- **Delegated to Parent:** Available on a [child tab](/docs/workspace/open-a-tab/#open-a-child-tab). Suppresses the unread dot, the list of updates, the turn-end sound, and desktop notifications while the parent tab is active. If the child waits for an approval prompt or a question and the parent stops or stays idle, LeapMux surfaces that prompt to you. Sending a message or typing into the tab switches it back to **Normal**. Moving the tab to the top level or to another workspace without its parent also switches it to **Normal**.
 - **Muted:** Suppresses every notification for the tab, including approval prompts and `leapmux notify` messages from that tab, until you change the mode again.
 
 A muted tab shows a crossed-out bell beside its title in the sidebar and in the tab bar. A delegated tab shows a return arrow beside its title.

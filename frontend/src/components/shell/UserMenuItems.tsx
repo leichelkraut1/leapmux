@@ -11,7 +11,7 @@ import { getShortcutHintsText } from '~/lib/shortcuts/display'
 import { isAutoAuthenticated, isDesktopApp } from '~/lib/systemInfo'
 import { checkDevtoolsAttention, devtoolsAttention } from '~/stores/devtoolsAttention'
 import { dangerMenuItem } from '~/styles/shared.css'
-import { openPreferences, setShowAboutDialog, setShowTroubleshootingDialog } from './UserMenuState'
+import { openPreferences, setShowAboutDialog, setShowTranscriptSearch, setShowTroubleshootingDialog } from './UserMenuState'
 
 export const AppAboutMenuItem: Component = () => (
   <button type="button" role="menuitem" onClick={() => setShowAboutDialog(true)}>
@@ -50,6 +50,12 @@ export const UserMenuItems: Component = () => {
   return (
     <>
       <AppAboutMenuItem />
+      <button type="button" role="menuitem" onClick={() => setShowTranscriptSearch(true)}>
+        <DropdownMenuItemContent
+          label="Search Transcripts…"
+          {...optionalProp('detail', getShortcutHintsText('app.searchTranscripts'))}
+        />
+      </button>
       <button
         type="button"
         role="menuitem"

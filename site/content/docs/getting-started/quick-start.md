@@ -150,7 +150,7 @@ If you want a correction, click the tab of the agent to see the chat again, and 
    - **Delete Worktree** deletes the folder and the branch. If you did not push or merge the branch, you lose its commits.
 5. Close the tab of the first agent. That agent changed nothing, so click **Delete Worktree** and confirm.
 
-LeapMux has no button for a pull request. Ask the agent to open one before you close its tab.
+For a pull request, ask the agent to open one before you close its tab, or [open its page from the menu of the checkout](/docs/workspace/worktrees-and-branches/#commit-and-push-the-work).
 
 ### Keep the agents running
 

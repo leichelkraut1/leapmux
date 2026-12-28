@@ -13,6 +13,7 @@ import { workingTreeDeleteLabel } from '~/components/common/WorkingTree'
 import { GitMode, gitModeMenuLabel } from '~/hooks/useGitModeState'
 import { escapeMarkdownProse, formatFileMention } from '~/lib/quoteUtils'
 import { dangerMenuItem } from '~/styles/shared.css'
+import { pullRequestBlockedReason } from './pullRequestUrl'
 import { RepositoryMenuItems } from './RepositoryMenuItems'
 import { WorkerNewTabMenuItems } from './WorkerNewTabMenuItems'
 
@@ -76,9 +77,9 @@ interface BranchContextMenuProps extends ContextMenuTargetProps {
    */
   'disabledReason'?: string
   /**
-   * Optional reason that disables ONLY branch-mutation actions (Switch, Create
-   * branch, Create worktree, Delete) while keeping new-tab creation and the
-   * Repository block enabled — e.g. an unborn HEAD with no commits yet.
+   * Optional reason that disables ONLY the branch actions (Switch, Create
+   * branch, Create worktree, Push, Open pull request, Delete) while keeping
+   * Commit, new-tab creation and the Repository block enabled — e.g. an unborn HEAD with no commits yet.
    */
   'branchMutationDisabledReason'?: string
   /**
@@ -143,6 +144,25 @@ export const BranchContextMenu: Component<BranchContextMenuProps> = (props) => {
       {changeItem(GitMode.SwitchBranch)}
       {changeItem(GitMode.CreateBranch)}
       {changeItem(GitMode.CreateWorktree)}
+      <hr />
+      {/* A repository without a commit can take its first one. */}
+      <DisabledReasonMenuItem reason={props.disabledReason} onClick={() => props.actions.onCommit()}>
+        Commit…
+      </DisabledReasonMenuItem>
+      <DisabledReasonMenuItem reason={branchMutationDisabledReason()} onClick={() => props.actions.onPush()}>
+        Push
+      </DisabledReasonMenuItem>
+      {/* The composer supplies no repository, so it has no origin URL to open. */}
+      <Show when={props.repository}>
+        {repository => (
+          <DisabledReasonMenuItem
+            reason={branchMutationDisabledReason() ?? pullRequestBlockedReason(repository()().originUrl, props.branchName)}
+            onClick={() => props.actions.onOpenPullRequest(repository()().originUrl)}
+          >
+            Open Pull Request…
+          </DisabledReasonMenuItem>
+        )}
+      </Show>
       <Show when={menuOpen() && props.branchName}>
         {branchName => (
           <MentionInChatMenuItem

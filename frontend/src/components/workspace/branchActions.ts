@@ -35,8 +35,8 @@ export const WORKER_OFFLINE_BRANCH_REASON = workerOfflineReason('Changing a bran
 export const WORKER_OFFLINE_NEW_TAB_REASON = workerOfflineReason('Opening a tab')
 
 /**
- * Branch-specific mutations bound to ONE branch: changing the checked-out
- * branch / worktree or deleting it. Tab-creation actions live separately in
+ * Branch-specific actions bound to ONE branch: changing the checked-out
+ * branch / worktree, deleting it, or publishing its work. Tab-creation actions live separately in
  * {@link NewTabActions} so checkout rows and folder rows share one seam.
  */
 export interface BranchMutationActions {
@@ -44,6 +44,12 @@ export interface BranchMutationActions {
   onChangeBranch: (mode: ChangeBranchMode) => void
   /** Open the Delete Branch / Delete Worktree dialog. */
   onDeleteBranch: () => void
+  /** Open the Commit dialog. */
+  onCommit: () => void
+  /** Push the commits of the branch to origin. */
+  onPush: () => void
+  /** Open the Git host's page for a new pull request, built from `originUrl`. */
+  onOpenPullRequest: (originUrl: string) => void
 }
 
 /**
@@ -90,6 +96,9 @@ export function bindBranchActions(
   return {
     onChangeBranch: mode => run(ref => actions.onChangeBranch(ref, mode)),
     onDeleteBranch: () => run(ref => actions.onDeleteBranch(ref)),
+    onCommit: () => run(ref => actions.onCommit(ref)),
+    onPush: () => run(ref => actions.onPush(ref)),
+    onOpenPullRequest: originUrl => run(ref => actions.onOpenPullRequest(ref, originUrl)),
   }
 }
 
