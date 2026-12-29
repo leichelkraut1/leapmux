@@ -65,7 +65,7 @@ The prompt **Permission required** appears above the composer, with the command 
 - To refuse it and say why, type the reason into the composer or attach a file, and click **Deny with Message**. If you click **Allow** instead, the text and the file stay in the composer for your next message.
 - To stop the turn instead, click **Interrupt** in the corner of the prompt.
 
-Beside these buttons, many prompts show a minus sign, **Smart**, and **Bypass**. **Smart** and **Bypass** change the mode of the session together with your approval. The minus sign (**Unchanged**) keeps the mode.
+Beside these buttons, many prompts show **Keep Asking**, **Ask Less**, and **Never Ask**. **Ask Less** selects **Smart permissions** and **Never Ask** selects **Bypass permissions**, together with your approval. **Keep Asking** keeps the mode. It reads **No Change** when one of the two is already on.
 
 If an agent offers no way to refuse an action, LeapMux shows **Cancel**. It refuses the action and ends the turn.
 
@@ -88,9 +88,9 @@ In Plan mode, the agent writes a plan and asks for your approval with **Plan rea
 
 1. Read the plan in the chat.
 2. Select the permissions beside the buttons. They apply to the work after your approval:
-   - **Smart** is already selected when the agent offers it. The session then continues with **Smart permissions**.
-   - **Bypass** runs everything without a question.
-   - The minus sign (**Unchanged**) selects the mode that the agent uses after a plan:
+   - **Ask Less** is already selected when the agent offers it. The session then continues with **Smart permissions**.
+   - **Never Ask** runs everything without a question. This is **Bypass permissions**.
+   - **No Change** selects the mode that the agent uses after a plan:
      - Claude Code returns to the mode from before the plan, also when this is **Bypass permissions**. If it started in Plan mode, it returns to **Default**, which asks you.
      - Codex, GitHub Copilot, and Oh My Pi keep the permissions that they have now, also when these are **Bypass permissions**.
      - Antigravity CLI uses **Default**, which asks before file changes and commands.

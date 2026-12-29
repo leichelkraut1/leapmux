@@ -81,7 +81,7 @@ claudeTest.describe('plan mode', () => {
     await expect(clearContextCheckbox).not.toBeChecked()
 
     // ── Step 6: Approve the plan (without clearing context) ──
-    await expect(page.getByRole('radiogroup', { name: 'Permissions' }).getByRole('radio', { name: 'Smart' })).toBeChecked()
+    await expect(page.getByRole('radiogroup', { name: 'Permissions' }).getByRole('radio', { name: 'Ask Less' })).toBeChecked()
     await answerPlanReview(page, 'approve')
 
     // Claude's Smart preset selects Auto Mode.
@@ -168,7 +168,7 @@ claudeTest.describe('plan approval with unchanged permissions', () => {
         ],
       },
     )
-    await choosePlanPermissions(page, 'Unchanged')
+    await choosePlanPermissions(page, 'No Change')
     await answerPlanReview(page, 'approve')
     await modelScript.waitForSteps(start + 1)
     await expect(controlBanner(page)).toContainText('Permission required')
@@ -193,7 +193,7 @@ claudeTest.describe('plan approval with unchanged permissions', () => {
       },
       { text: 'The command ran.' },
     )
-    await choosePlanPermissions(page, 'Unchanged')
+    await choosePlanPermissions(page, 'No Change')
     await answerPlanReview(page, 'approve')
     await modelScript.waitForSteps(start + 2)
     await waitForAgentIdle(page)
@@ -224,7 +224,7 @@ claudeTest.describe('plan approval with unchanged permissions', () => {
     await modelScript.waitForSteps(start + 1)
     await expect(await waitForControlBanner(page)).toContainText('Plan ready for review')
     await expectSettingsChip(page, 'Plan Mode')
-    await choosePlanPermissions(page, 'Unchanged')
+    await choosePlanPermissions(page, 'No Change')
     await choosePlanClearContext(page)
     await answerPlanReview(page, 'approve')
     await expectNoControlBanner(page)

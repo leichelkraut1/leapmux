@@ -63,8 +63,8 @@ async function openPlanReview(native: ManagedNativeScenarioContext, ...answers: 
 }
 
 for (const { preset, mode, chip } of [
-  { preset: 'Smart', mode: DEVIN_MODE.Smart, chip: 'Smart' },
-  { preset: 'Bypass', mode: DEVIN_MODE.Bypass, chip: 'Bypass Permissions' },
+  { preset: 'Ask Less', mode: DEVIN_MODE.Smart, chip: 'Smart' },
+  { preset: 'Never Ask', mode: DEVIN_MODE.Bypass, chip: 'Bypass Permissions' },
 ] as const) {
   devinTest(`implements an approved plan with the permissions ${preset}`, async ({ native, page, modelScript }) => {
     const answer = `The approved plan continues in ${preset}.`

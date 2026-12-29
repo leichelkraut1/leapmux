@@ -3,7 +3,6 @@ import type { PermissionPresetController, PermissionPresetKind, ProviderPermissi
 import type { ActionsProps } from './types'
 import type { PillOptions, PillOptionSpec } from '~/components/common/pillOptions'
 
-import { Minus } from 'lucide-solid'
 import { isPillOptions } from '~/components/common/pillOptions'
 import { PERMISSION_PRESET_SPECS } from '../providerSettings'
 import { createControlChoice } from './types'
@@ -60,24 +59,22 @@ export function createSessionPermissionPresetChoice(
 }
 
 /**
- * List Unchanged first, then each preset that the live catalog offers.
+ * List the choice that changes nothing first, then each preset that the live catalog offers.
+ * `unchangedLabel` names that first choice, because its effect depends on the session.
  * Omit unavailable preset choices.
  * Omit the entire group when the catalog offers no presets.
  */
-export function permissionPillOptions(presets: ProviderPermissionPresets | undefined): PillOptions<PermissionPresetChoice> | undefined {
+export function permissionPillOptions(presets: ProviderPermissionPresets | undefined, unchangedLabel = 'No Change'): PillOptions<PermissionPresetChoice> | undefined {
   if (!presets)
     return undefined
-  // Use the Minus icon for the Unchanged choice to keep room for the decision buttons.
-  // Keep Unchanged as its accessible name and tooltip.
-  // The other choices retain text that identifies their preset.
   const options: PillOptionSpec<PermissionPresetChoice>[] = [
-    { key: 'unspecified', label: 'Unchanged', icon: Minus },
+    { key: 'unspecified', label: unchangedLabel },
   ]
   for (const spec of PERMISSION_PRESET_SPECS) {
     if (presets[spec.kind])
       options.push({ key: spec.kind, label: spec.shortLabel })
   }
-  // Omit a group that contains only Unchanged because it offers no preset choice.
+  // Omit a group that contains only that first choice because it offers no preset choice.
   return options.length > 1 && isPillOptions(options)
     ? options
     : undefined
@@ -93,8 +90,9 @@ export interface ControlPermissionPill {
 export function buildPermissionPill(
   presets: ProviderPermissionPresets | undefined,
   choiceState: PermissionPresetChoiceState,
+  unchangedLabel?: string,
 ): ControlPermissionPill | undefined {
-  const options = permissionPillOptions(presets)
+  const options = permissionPillOptions(presets, unchangedLabel)
   if (!options)
     return undefined
   // Use the stored choice only when the catalog still offers it.
@@ -107,13 +105,18 @@ export function buildPermissionPill(
   return { options, selected, onSelect: choiceState.setChoice }
 }
 
-/** Builds the pill for an ordinary request that can apply a settings change. */
+/**
+ * Builds the pill for an ordinary request that can apply a settings change.
+ * A session with no active preset asked for this request and continues to ask.
+ * With an active preset, no change can mean that the agent never asks, so the
+ * label must not promise a question.
+ */
 export function buildSessionPermissionPill(
   presets: PermissionPresetController | undefined,
   choiceState: PermissionPresetChoiceState,
 ): ControlPermissionPill | undefined {
   return presets?.apply
-    ? buildPermissionPill(presets, choiceState)
+    ? buildPermissionPill(presets, choiceState, presets.active ? undefined : 'Keep Asking')
     : undefined
 }
 
@@ -121,7 +124,7 @@ export function buildSessionPermissionPill(
  * Apply the selected preset through the same settings handler as the composer menu.
  * The caller must await the positive response first.
  * A provider can restart for a permission change, so an earlier settings change could stop the process before its reply arrives.
- * Apply no change for Unchanged, an absent handler, or a preset that the catalog no longer offers.
+ * Apply no change for `unspecified`, an absent handler, or a preset that the catalog no longer offers.
  */
 export function applyPermissionPreset(
   presets: PermissionPresetController | undefined,

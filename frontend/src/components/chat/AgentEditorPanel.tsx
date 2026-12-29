@@ -324,6 +324,9 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
   // The worker pauses a queue exactly when it states a pause reason.
   const queuePauseReason = () => props.inputQueue?.pauseReason ?? AgentInputQueuePauseReason.UNSPECIFIED
   const queuePaused = () => queuePauseReason() !== AgentInputQueuePauseReason.UNSPECIFIED
+  // After a stop with nothing waiting, the Worker sends the next message at once.
+  const sendResumes = () => queuePauseReason() === AgentInputQueuePauseReason.INTERRUPTED
+    && !props.inputQueue?.items.length
   // ONE in-flight mark for queue pause changes, shared by the banner's Resume,
   // the composer's toggle, and `TileRenderer`'s `advanceFocusedInputQueue`.
   // Neither button updates optimistically -- `queuePaused()` moves only when
@@ -524,6 +527,7 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
       ? datetimeLocalOf(editing.scheduledAt)
       : EMPTY_SCHEDULE
   }
+  const sendWaits = () => queuePaused() && !(sendResumes() && scheduleDraft() === EMPTY_SCHEDULE)
 
   const editorHeight = useEditorMinHeight({
     agentId: () => props.agentId,
@@ -1130,6 +1134,7 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
           paused={queuePaused() && queueControlsShown()}
           busy={pauseInFlight()}
           reason={queuePauseReason()}
+          sendResumes={sendResumes()}
           onResume={toggleInputQueuePause}
         />
         <TurnRetryOfferBanner
@@ -1523,10 +1528,10 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
                         )}
                       </Show>
                       <Tooltip
-                        text={sendTooltip(queuePaused()
+                        text={sendTooltip(sendWaits()
                           ? 'Add to Queue'
                           : 'Send')}
-                        ariaLabel={queuePaused()
+                        ariaLabel={sendWaits()
                           ? 'Add to Queue'
                           : 'Send'}
                       >
@@ -1542,7 +1547,7 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
                             <Spinner data-testid="send-spinner" />
                           </Show>
                           <span class={hideInNarrowComposer}>
-                            {queuePaused()
+                            {sendWaits()
                               ? 'Queue'
                               : 'Send'}
                           </span>

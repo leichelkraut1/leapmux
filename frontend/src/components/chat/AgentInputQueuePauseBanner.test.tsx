@@ -20,6 +20,14 @@ describe('AgentInputQueuePauseBanner', () => {
     )
   })
 
+  it('asks for a message, and offers no resume, when the next message goes out at once', () => {
+    render(() => (
+      <AgentInputQueuePauseBanner paused sendResumes reason={AgentInputQueuePauseReason.INTERRUPTED} />
+    ))
+    expect(screen.getByTestId('queue-pause-banner')).toHaveTextContent('Stopped. Send a message to continue.')
+    expect(screen.getByTestId('queue-pause-banner-resume')).not.toBeVisible()
+  })
+
   it('states the cause for every automatic pause reason', () => {
     const cases: [AgentInputQueuePauseReason, string][] = [
       // Another agent can interrupt this one with the CLI, so the sentence blames nobody.

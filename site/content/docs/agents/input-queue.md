@@ -72,7 +72,7 @@ Click **Pause Queue** when you want to prepare messages without sending them. Th
 
 LeapMux pauses the queue by itself in these cases, and a note above the composer gives the reason:
 
-- You or another agent interrupted the agent.
+- You or another agent interrupted the agent. If no message waits, your next message starts the queue again.
 - The agent stopped.
 - LeapMux restarted while the agent worked, for example for an update.
 - A message did not reach the agent, or possibly did not reach it.

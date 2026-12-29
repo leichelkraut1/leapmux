@@ -1133,7 +1133,8 @@ func registerAgentHandlers(d ownerOnlyRegistrar, svc *Service) {
 			// here. Only then may this press replace the process instead of
 			// signalling it. No pauseInputQueueForStop on this branch: the first
 			// press already set that pause, and the planned-restart guard inside
-			// the force stop owns the restart window.
+			// the force stop owns the restart window. A message sent since then
+			// lifted the pause, and it goes out after the restart.
 			if target.EscalationReady() {
 				if err := svc.forceStopAgentTurn(dbAgent, target, stop); err != nil {
 					stop.Failed()

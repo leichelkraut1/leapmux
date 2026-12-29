@@ -33,7 +33,7 @@ describe('plan approval permission presets', () => {
     expect(PLAN_APPROVAL_PERMISSION_CHOICE).toBe('smart')
   })
 
-  it('reads the mode from the chosen preset and nothing from Unchanged', () => {
+  it('reads the mode from the chosen preset and nothing from No Change', () => {
     expect(presetPermissionMode(controller(), 'bypass')).toBe('bypassPermissions')
     expect(presetPermissionMode(controller(), 'smart')).toBe('auto')
     expect(presetPermissionMode(controller(), 'unspecified')).toBeUndefined()

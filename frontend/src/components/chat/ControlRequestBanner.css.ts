@@ -233,14 +233,26 @@ export const controlFooterPrimaryDecisions = style([
 export const controlRequestSwitches = style([
   actionGroup,
   {
-    flex: '1 0 auto',
+    'flex': '1 0 auto',
+    '@container': {
+      [`${composerContainer} (max-width: 300px)`]: {
+        flexShrink: 1,
+      },
+    },
   },
 ])
 
 // Pill groups keep their natural width instead of compressing their options.
 export const controlRequestPill = style({
-  display: 'flex',
-  flexShrink: 0,
+  'display': 'flex',
+  'flexShrink': 0,
+  // A small tile is narrower than three choices, so their labels take two lines.
+  '@container': {
+    [`${composerContainer} (max-width: 300px)`]: {
+      flexShrink: 1,
+      minWidth: 0,
+    },
+  },
 })
 
 export const bannerReason = style({

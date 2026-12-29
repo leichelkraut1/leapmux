@@ -412,6 +412,10 @@ type NewItem struct {
 	// RequireExisting matches an input that the Worker already recorded.
 	// The store refuses to insert an input when no record matches the ID.
 	RequireExisting bool
+	// EndsStop marks a message that a person sends now. It lifts the pause of a
+	// stop when nothing else waits (see resumeStoppedQueue). An input that the
+	// Worker creates or puts back must not set it, or it undoes the stop.
+	EndsStop bool
 	// SourcePayload is the provider source an automatic retry carries into the
 	// accepted transcript's supplemental content. Empty for ordinary input.
 	SourcePayload []byte

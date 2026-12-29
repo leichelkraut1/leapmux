@@ -53,9 +53,9 @@ describe('ExitPlanModeActions', () => {
     expect(screen.getByTestId('plan-approve-btn')).toBeInTheDocument()
     expect(screen.getByTestId('plan-clear-context-checkbox')).toHaveTextContent('Clear Context (30%)')
     // A plan approval opens on Smart, whatever the session runs on.
-    expect(permissionPillGroup().getByRole('radio', { name: 'Smart' })).toBeChecked()
-    expect(permissionPillGroup().getByRole('radio', { name: 'Unchanged' })).not.toBeChecked()
-    expect(permissionPillGroup().getByRole('radio', { name: 'Bypass' })).not.toBeChecked()
+    expect(permissionPillGroup().getByRole('radio', { name: 'Ask Less' })).toBeChecked()
+    expect(permissionPillGroup().getByRole('radio', { name: 'No Change' })).not.toBeChecked()
+    expect(permissionPillGroup().getByRole('radio', { name: 'Never Ask' })).not.toBeChecked()
   })
 
   it('states how close the context is to its automatic compaction beside Clear Context', () => {
@@ -145,7 +145,7 @@ describe('ExitPlanModeActions', () => {
     ))
 
     // Select bypass permissions, then approve.
-    fireEvent.click(permissionPillGroup().getByRole('radio', { name: 'Bypass' }))
+    fireEvent.click(permissionPillGroup().getByRole('radio', { name: 'Never Ask' }))
     fireEvent.click(screen.getByTestId('plan-approve-btn'))
 
     expect(onDecide).toHaveBeenCalledOnce()
@@ -177,7 +177,7 @@ describe('ExitPlanModeActions', () => {
       />
     ))
 
-    fireEvent.click(permissionPillGroup().getByRole('radio', { name: 'Smart' }))
+    fireEvent.click(permissionPillGroup().getByRole('radio', { name: 'Ask Less' }))
     fireEvent.click(screen.getByTestId('plan-approve-btn'))
 
     expect(planDecisionOf(onDecide)).toMatchObject({ approve: true, permissionMode: 'auto' })
@@ -214,7 +214,7 @@ describe('ExitPlanModeActions', () => {
   })
 
   it('carries no mode when the catalog offers no smart preset', () => {
-    // The opening choice clamps to Unchanged, so an untouched group leaves the
+    // The opening choice clamps to No Change, so an untouched group leaves the
     // agent's permission mode where it is.
     const onDecide = vi.fn<ControlDecisionSender>().mockResolvedValue(undefined)
 
@@ -388,7 +388,7 @@ describe('ExitPlanModeActions', () => {
     it('sends the permission mode and the cleared context that the reader set with an approving choice', () => {
       const onDecide = vi.fn<ControlDecisionSender>().mockResolvedValue(undefined)
       renderWithChoices(onDecide)
-      fireEvent.click(permissionPillGroup().getByRole('radio', { name: 'Bypass' }))
+      fireEvent.click(permissionPillGroup().getByRole('radio', { name: 'Never Ask' }))
       fireEvent.click(screen.getByTestId('plan-clear-context-checkbox').querySelector('input')!)
       fireEvent.click(screen.getByTestId('control-more-actions'))
       fireEvent.click(screen.getByTestId('plan-choice-0'))
@@ -408,7 +408,7 @@ describe('ExitPlanModeActions', () => {
     ])('sends a %s choice with no plan settings', (_effect, testId, choiceId) => {
       const onDecide = vi.fn<ControlDecisionSender>().mockResolvedValue(undefined)
       renderWithChoices(onDecide)
-      fireEvent.click(permissionPillGroup().getByRole('radio', { name: 'Bypass' }))
+      fireEvent.click(permissionPillGroup().getByRole('radio', { name: 'Never Ask' }))
       fireEvent.click(screen.getByTestId('plan-clear-context-checkbox').querySelector('input')!)
       fireEvent.click(screen.getByTestId('control-more-actions'))
       fireEvent.click(screen.getByTestId(testId))

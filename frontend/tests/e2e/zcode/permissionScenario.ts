@@ -13,7 +13,7 @@ import { answerControl, expectNoControlBanner, expectSettingsChip, messageConten
 /**
  * How the reader answers the permission request of {@link exerciseZCodeRemovalPermission}:
  *
- * - `{ bypass: false, decision }`: Allow or Deny under the Unchanged pill. The answer keeps the permission mode.
+ * - `{ bypass: false, decision }`: Allow or Deny under the Keep Asking pill. The answer keeps the permission mode.
  * - `{ bypass: true }`: Allow with the Bypass pill selected. The answer switches the session to Yolo.
  */
 export type ZCodeRemovalAnswer = { bypass: false, decision: 'allow' | 'deny' } | { bypass: true }
@@ -57,9 +57,9 @@ export async function exerciseZCodeRemovalPermission(context: ManagedNativeScena
     return
   }
   const pills = context.page.getByRole('radiogroup', { name: 'Permissions' })
-  await expect(pills.getByRole('radio', { name: 'Unchanged' })).toBeChecked()
+  await expect(pills.getByRole('radio', { name: 'Keep Asking' })).toBeChecked()
   if (answer.bypass) {
-    const bypass = pills.getByRole('radio', { name: 'Bypass' })
+    const bypass = pills.getByRole('radio', { name: 'Never Ask' })
     await bypass.click()
     await expect(bypass).toBeChecked()
   }
@@ -71,7 +71,7 @@ export async function exerciseZCodeRemovalPermission(context: ManagedNativeScena
     await expectNativeOptionValue(context, 'permissionMode', ZCODE_MODE.Yolo)
   }
   else {
-    // The Unchanged pill answers this one request and keeps the mode of the session.
+    // The Keep Asking pill answers this one request and keeps the mode of the session.
     await expectNativeOptionValue(context, 'permissionMode', modeBefore)
   }
   // The output proves that the command ran: `printf` runs only after `rm` succeeded. The idle wait above cannot

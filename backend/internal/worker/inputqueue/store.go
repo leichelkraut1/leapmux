@@ -620,6 +620,11 @@ func (s *Store) enqueuePrepared(ctx context.Context, prepared preparedNewItem, a
 	if err != nil {
 		return Snapshot{}, EnqueueReceipt{}, err
 	}
+	if receipt.Added && prepared.item.EndsStop && !q.staged.restarting {
+		if err := resumeStoppedQueue(ctx, q.tx, prepared.item); err != nil {
+			return Snapshot{}, EnqueueReceipt{}, err
+		}
+	}
 	if apply != nil {
 		if err := apply(q.tx); err != nil {
 			return Snapshot{}, EnqueueReceipt{}, err
@@ -630,6 +635,23 @@ func (s *Store) enqueuePrepared(ctx context.Context, prepared preparedNewItem, a
 		return snapshot, EnqueueReceipt{}, err
 	}
 	return snapshot, receipt, nil
+}
+
+// resumeStoppedQueue lifts the pause of a stop for item, the next message of the
+// user, so that message goes out at once. Any other item in the queue keeps
+// the pause: the stop holds that item back, and only a resume releases it. A
+// scheduled message keeps the pause too, because it is not for now.
+func resumeStoppedQueue(ctx context.Context, tx *sql.Tx, item NewItem) error {
+	if item.ScheduledAt != nil {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE agent_input_queue_state
+SET pause_reason = NULL, pause_owner = NULL
+WHERE agent_id = ? AND pause_reason = ? AND pause_owner = ?
+	AND NOT EXISTS (SELECT 1 FROM agent_input_queue_items WHERE agent_id = ? AND id <> ?)`,
+		item.AgentID, leapmuxv1.AgentInputQueuePauseReason_AGENT_INPUT_QUEUE_PAUSE_REASON_INTERRUPTED, pauseOwnerManual,
+		item.AgentID, item.ID)
+	return err
 }
 
 func enqueuePreparedItemWithEphemeral(ctx context.Context, tx *sql.Tx, input NewItem, key string, now time.Time, staged *agentEphemeralState) (EnqueueReceipt, error) {

@@ -43,8 +43,13 @@ export function pauseSentence(reason: AgentInputQueuePauseReason): string {
   return PAUSE_SENTENCES[reason] ?? PAUSE_SENTENCES[AgentInputQueuePauseReason.UNSPECIFIED]
 }
 
+/** The sentence after a stop when nothing waits: the next message lifts the pause (see `resumeStoppedQueue` in the Worker). */
+const STOPPED_SENTENCE = 'Stopped. Send a message to continue.'
+
 export interface AgentInputQueuePauseBannerProps {
   paused: boolean
+  /** A message sent now goes out at once, so there is nothing to resume. */
+  sendResumes?: boolean
   reason: AgentInputQueuePauseReason
   /** A resume RPC is in flight, so the button refuses a second press. */
   busy?: boolean
@@ -73,7 +78,9 @@ export const AgentInputQueuePauseBanner: Component<AgentInputQueuePauseBannerPro
   const visible = () => props.paused || recovery()
   const sentence = () => {
     const reason = props.paused
-      ? pauseSentence(props.reason)
+      ? props.sendResumes
+        ? STOPPED_SENTENCE
+        : pauseSentence(props.reason)
       : ''
     if (!recovery() || props.reason === AgentInputQueuePauseReason.PROCESS_RECOVERY)
       return reason
@@ -96,9 +103,15 @@ export const AgentInputQueuePauseBanner: Component<AgentInputQueuePauseBannerPro
         <button
           class={`outline ${styles.resume}`}
           type="button"
-          style={{ display: props.hideRecover && recovery()
-            ? 'none'
-            : undefined }}
+          style={{
+            display: props.hideRecover && recovery()
+              ? 'none'
+              : undefined,
+            // Keep the height of the banner when the button comes back.
+            visibility: props.sendResumes && !recovery()
+              ? 'hidden'
+              : undefined,
+          }}
           disabled={props.busy || (recovery() && !props.onRecover)}
           onClick={() => recovery()
             ? props.onRecover?.()

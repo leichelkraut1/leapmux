@@ -1,7 +1,6 @@
 import type { PermissionPresetController } from '../providerSettings'
 import type { PermissionPresetChoice } from './permissionPresets'
 import type { ActionsProps } from './types'
-import { Minus } from 'lucide-solid'
 import { createSignal } from 'solid-js'
 import { describe, expect, it, vi } from 'vitest'
 import {
@@ -71,21 +70,21 @@ function openingChoice(opening: PermissionPresetChoice) {
 }
 
 describe('permissionPillOptions', () => {
-  it('offers Unchanged first, then each preset the controller carries', () => {
+  it('offers No Change first, then each preset the controller carries', () => {
     // `unspecified` applies no permission change at all, which is what the
     // label says. It is not a "default mode" the agent switches to.
     expect(permissionPillOptions(controller())).toEqual([
-      { key: 'unspecified', label: 'Unchanged', icon: Minus },
-      { key: 'smart', label: 'Smart' },
-      { key: 'bypass', label: 'Bypass' },
+      { key: 'unspecified', label: 'No Change' },
+      { key: 'smart', label: 'Ask Less' },
+      { key: 'bypass', label: 'Never Ask' },
     ])
   })
 
   it('omits a preset the controller does not carry', () => {
-    // ZCode ships no smart preset. Its group is Unchanged + Bypass.
+    // ZCode ships no smart preset. Its group is No Change + Never Ask.
     expect(permissionPillOptions(controller({ smart: undefined }))).toEqual([
-      { key: 'unspecified', label: 'Unchanged', icon: Minus },
-      { key: 'bypass', label: 'Bypass' },
+      { key: 'unspecified', label: 'No Change' },
+      { key: 'bypass', label: 'Never Ask' },
     ])
   })
 
@@ -96,6 +95,14 @@ describe('permissionPillOptions', () => {
 })
 
 describe('buildSessionPermissionPill', () => {
+  it('promises Keep Asking only while no preset is active', () => {
+    const first = (active?: 'smart' | 'bypass') =>
+      buildSessionPermissionPill(controller(active ? { active } : {}), openingChoice('unspecified'))!.options[0].label
+    expect(first()).toBe('Keep Asking')
+    expect(first('smart')).toBe('No Change')
+    expect(first('bypass')).toBe('No Change')
+  })
+
   it('requires a handler that can apply the selected preset', () => {
     expect(buildSessionPermissionPill(controller(), openingChoice('smart'))).toBeDefined()
     expect(buildSessionPermissionPill(controller({ apply: undefined }), openingChoice('smart'))).toBeUndefined()
@@ -111,7 +118,7 @@ describe('buildPermissionPill', () => {
 
   it('clamps an opening choice the group draws no pill for', () => {
     // A plan approval opens on smart whether or not the provider ships one.
-    // ZCode draws Unchanged + Bypass. Bypass must never arrive as an opening
+    // ZCode draws No Change + Never Ask. Bypass must never arrive as an opening
     // choice, so the group falls back to the pill that applies nothing.
     const pill = buildPermissionPill(controller({ smart: undefined }), openingChoice('smart'))!
 
@@ -142,9 +149,9 @@ describe('buildPermissionPill', () => {
     expect(buildPermissionPill(undefined, openingChoice('smart'))).toBeUndefined()
   })
 
-  it('clamps a stored choice the catalog no longer offers back to Unchanged', () => {
+  it('clamps a stored choice the catalog no longer offers back to No Change', () => {
     // The catalog withdrew smart while the stored choice still says it: the
-    // group must report Unchanged, not a selection with no radio to check it.
+    // group must report No Change, not a selection with no radio to check it.
     const choice = createPermissionPresetChoice(
       {
         answerState: createControlAnswerState({
@@ -177,7 +184,7 @@ describe('applyPermissionPreset', () => {
     })
   })
 
-  it('applies nothing for Unchanged, a missing handler, a missing controller, or a withdrawn preset', async () => {
+  it('applies nothing for No Change, a missing handler, a missing controller, or a withdrawn preset', async () => {
     const apply = vi.fn()
     await applyPermissionPreset(controller({ apply }), 'unspecified')
     await applyPermissionPreset(controller({ apply: undefined }), 'bypass')

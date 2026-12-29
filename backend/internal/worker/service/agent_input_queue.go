@@ -766,6 +766,7 @@ func registerAgentInputQueueHandlers(d ownerOnlyRegistrar, svc *Service) {
 				ScheduledAt:           scheduledAt,
 				RequireFutureSchedule: r.GetRequireFutureSchedule(),
 				RequireExisting:       r.GetRequireExisting(),
+				EndsStop:              from == nil,
 			})
 			if errors.Is(err, inputqueue.ErrInputNotRecorded) {
 				sendProtoResponse(sender, &leapmuxv1.EnqueueAgentInputResponse{ExistingInputMissing: true})

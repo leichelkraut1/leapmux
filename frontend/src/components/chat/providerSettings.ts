@@ -37,21 +37,21 @@ export type ProviderPermissionPreset = Pick<ProviderSettingChange, 'sets'>
  * keep two preset axes on together. The broader preset then represents the
  * effective behavior and must win the single selected state.
  *
- * Each label has two forms. A control group already states `Permissions`, so
- * its short label omits that noun. The composer menu states no subject, so its
- * full label includes it.
+ * Each label has two forms. The short label is the choice beside a decision
+ * button, and says what changes for the user. The full label is the name in the
+ * composer menu.
  */
 export const PERMISSION_PRESET_SPECS = [
   {
     kind: 'smart',
     protoKind: ProtoPermissionPresetKind.SMART,
-    shortLabel: 'Smart',
+    shortLabel: 'Ask Less',
     fullLabel: 'Smart permissions',
   },
   {
     kind: 'bypass',
     protoKind: ProtoPermissionPresetKind.BYPASS,
-    shortLabel: 'Bypass',
+    shortLabel: 'Never Ask',
     fullLabel: 'Bypass permissions',
   },
 ] as const

@@ -18,7 +18,7 @@ import { CONTROL_ALLOW_CHOICE_ID, createControlChoice } from './types'
 
 /**
  * The decision row of a permission prompt: scope pills (Once / Always / Session /
- * Project), the permission pill group (Unchanged / Smart / Bypass), Deny / Allow, and
+ * Project), the permission pill group (Keep Asking / Ask Less / Never Ask), Deny / Allow, and
  * one extra button per option no slot or group consumed.
  *
  * The options arrive in the prompt that the Worker read, and every permission prompt

@@ -14,7 +14,7 @@ zcodeTest('a risky command produces a permission banner that can be denied', asy
   await exerciseZCodeRemovalPermission(native, { bypass: false, decision: 'deny' })
 })
 
-zcodeTest('an allow under the Unchanged pill runs the command and keeps the mode', async ({ native }) => {
+zcodeTest('an allow under the Keep Asking pill runs the command and keeps the mode', async ({ native }) => {
   await exerciseZCodeRemovalPermission(native, { bypass: false, decision: 'allow' })
 })
 

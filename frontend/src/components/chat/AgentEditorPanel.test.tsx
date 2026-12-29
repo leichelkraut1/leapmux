@@ -1106,7 +1106,7 @@ describe('AgentEditorPanel', () => {
     })
 
     await waitFor(() => expect(screen.getByRole('radiogroup', { name: 'Permissions' })).toBeInTheDocument())
-    expect(within(screen.getByRole('radiogroup', { name: 'Permissions' })).getByRole('radio', { name: 'Smart' })).toBeChecked()
+    expect(within(screen.getByRole('radiogroup', { name: 'Permissions' })).getByRole('radio', { name: 'Ask Less' })).toBeChecked()
   })
 
   // The panel is the only scope that holds BOTH halves the opening choice needs
@@ -1130,7 +1130,7 @@ describe('AgentEditorPanel', () => {
         claudePermissionModeGroup(CLAUDE_MODE.BypassPermissions),
       ],
     })
-    await waitFor(() => expect(pill().getByRole('radio', { name: 'Bypass' })).toBeChecked())
+    await waitFor(() => expect(pill().getByRole('radio', { name: 'Never Ask' })).toBeChecked())
 
     // Nothing on: the group opens on the option that changes nothing. Bypass
     // must never arrive without the user choosing it.
@@ -1143,12 +1143,12 @@ describe('AgentEditorPanel', () => {
         claudePermissionModeGroup(),
       ],
     })
-    await waitFor(() => expect(pill().getByRole('radio', { name: 'Unchanged' })).toBeChecked())
-    expect(pill().getByRole('radio', { name: 'Bypass' })).not.toBeChecked()
+    await waitFor(() => expect(pill().getByRole('radio', { name: 'Keep Asking' })).toBeChecked())
+    expect(pill().getByRole('radio', { name: 'Never Ask' })).not.toBeChecked()
   })
 
   // The pill choice belongs to the request INSTANCE like a switch: a rebuild of
-  // the control component must not reset it to Unchanged.
+  // the control component must not reset it to No Change.
   it('restores the permission pill choice of the rendered request instance after a remount', async () => {
     const controlStore = createControlStore()
     addControlRequest(controlStore, {
@@ -1156,7 +1156,7 @@ describe('AgentEditorPanel', () => {
       ...planRequest(),
       claimToken: 'claim-1',
     })
-    const bypassRadio = () => within(screen.getByRole('radiogroup', { name: 'Permissions' })).getByRole('radio', { name: 'Bypass' })
+    const bypassRadio = () => within(screen.getByRole('radiogroup', { name: 'Permissions' })).getByRole('radio', { name: 'Never Ask' })
     const first = renderPanel({
       controlStore,
       onSettingChange: vi.fn(),
@@ -1205,7 +1205,7 @@ describe('AgentEditorPanel', () => {
     })
 
     const approve = screen.getByTestId('plan-approve-btn')
-    expect(within(screen.getByRole('radiogroup', { name: 'Permissions' })).getByRole('radio', { name: 'Bypass' })).toBeChecked()
+    expect(within(screen.getByRole('radiogroup', { name: 'Permissions' })).getByRole('radio', { name: 'Never Ask' })).toBeChecked()
     expect(approve).not.toBeDisabled()
     fireEvent.click(approve)
 
@@ -2317,9 +2317,13 @@ describe('agent editor panel', () => {
     expect(screen.queryByTestId('queue-pause-button')).not.toBeInTheDocument()
   })
 
-  it('says Send will queue while the queue is paused', () => {
+  it.each([
+    { state: 'nothing waits', items: [], sentence: 'Stopped. Send a message to continue.', name: 'Send', label: 'Send' },
+    { state: 'a message waits', items: [{ id: 'q1' }], sentence: 'Stopped. New messages wait here until you press Resume.', name: 'Add to Queue', label: 'Queue' },
+  ])('says what Send does after a stop while $state', ({ items, sentence, name, label }) => {
     const snapshot = create(AgentInputQueueSnapshotSchema, {
       pauseReason: AgentInputQueuePauseReason.INTERRUPTED,
+      items,
     })
     render(() => (
       <PreferencesProvider>
@@ -2336,16 +2340,14 @@ describe('agent editor panel', () => {
       </PreferencesProvider>
     ))
 
-    // The banner explains the pause even though the queue holds no items --
+    // The banner explains the pause also when the queue holds no items --
     // the case where nothing else on screen says anything.
-    expect(screen.getByTestId('queue-pause-banner')).toHaveTextContent(
-      'Stopped. New messages wait here until you press Resume.',
-    )
+    expect(screen.getByTestId('queue-pause-banner')).toHaveTextContent(sentence)
     // And the press itself says what it will do. The visible word stays inside
     // the accessible name, so a by-name lookup and voice control still match.
     const send = screen.getByTestId('send-button')
-    expect(send).toHaveAttribute('aria-label', 'Add to Queue')
-    expect(send).toHaveTextContent('Queue')
+    expect(send).toHaveAttribute('aria-label', name)
+    expect(send).toHaveTextContent(label)
   })
 
   it('resumes the queue from the banner button', async () => {

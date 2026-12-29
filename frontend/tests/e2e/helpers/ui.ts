@@ -678,8 +678,8 @@ export async function answerPlanReview(page: Page, decision: PlanReviewDecision)
   await planReviewButton(page, decision).click()
 }
 
-/** The permission choices of a plan review. `Unchanged` draws a minus sign. */
-export type PlanPermissionChoice = 'Unchanged' | 'Smart' | 'Bypass'
+/** The permission choices of a plan review. */
+export type PlanPermissionChoice = 'No Change' | 'Ask Less' | 'Never Ask'
 
 /** Select the permissions under which the agent works after the plan review. */
 export async function choosePlanPermissions(page: Page, choice: PlanPermissionChoice): Promise<void> {

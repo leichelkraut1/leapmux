@@ -23,8 +23,8 @@ copilotTest('plan-approval-banner: uses the native exit tool and resumes after p
 // nothing but its first message, so that message carries the whole plan. It opens in the Plan session mode of the ended
 // session, which LeapMux must leave before the plan starts.
 for (const { choice, permissions } of [
-  { choice: 'Bypass', permissions: COPILOT_PERMISSION_MODE.AllowAll },
-  { choice: 'Unchanged', permissions: COPILOT_PERMISSION_MODE.Manual },
+  { choice: 'Never Ask', permissions: COPILOT_PERMISSION_MODE.AllowAll },
+  { choice: 'No Change', permissions: COPILOT_PERMISSION_MODE.Manual },
 ] as const) {
   copilotTest(`plan-approval-banner: runs an approved plan with Clear Context and the permissions ${choice} outside the plan mode`, async ({ native }) => {
     const { page, modelScript } = native

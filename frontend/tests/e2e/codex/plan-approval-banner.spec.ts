@@ -64,12 +64,12 @@ codexTest.describe('Codex Plan Mode Prompt', () => {
     await expect(planReviewButton(page, 'approve')).toHaveText('Approve')
     await expect(control('plan-clear-context-checkbox')).toBeVisible()
     await expect(control('control-permissions-pill-group')).toBeVisible()
-    // Codex offers both presets, and a plan approval opens on Smart, which upstream Codex calls Approve for me.
+    // Codex offers both presets, and a plan approval opens on Ask Less, which upstream Codex calls Approve for me.
     const pills = visibleOnly(page.getByRole('radiogroup', { name: 'Permissions' }))
     await expect(pills.getByRole('radio')).toHaveCount(3)
-    await expect(pills.getByRole('radio', { name: 'Unchanged' })).toHaveAttribute('aria-checked', 'false')
-    await expect(pills.getByRole('radio', { name: 'Smart' })).toHaveAttribute('aria-checked', 'true')
-    await expect(pills.getByRole('radio', { name: 'Bypass' })).toHaveAttribute('aria-checked', 'false')
+    await expect(pills.getByRole('radio', { name: 'No Change' })).toHaveAttribute('aria-checked', 'false')
+    await expect(pills.getByRole('radio', { name: 'Ask Less' })).toHaveAttribute('aria-checked', 'true')
+    await expect(pills.getByRole('radio', { name: 'Never Ask' })).toHaveAttribute('aria-checked', 'false')
 
     await enterControlFeedback(page, REVISE_PLAN_PROMPT)
     await expect(planReviewButton(page, 'reject')).toHaveText('Reject with Message')

@@ -24,17 +24,17 @@ claudeTest.describe('plan mode - bypass permissions', () => {
     const banner = await exitPlanMode({ page, modelScript, provider: CLAUDE_AGENT.provider })
     await expect(banner.getByText('Plan ready for review')).toBeVisible()
 
-    // Verify the switch and the permission pills are visible, with Smart selected.
+    // Verify the switch and the permission pills are visible, with Ask Less selected.
     const clearContextSwitch = page.locator('[data-testid="plan-clear-context-checkbox"] input[type="checkbox"]')
     await expect(clearContextSwitch).toBeVisible()
     await expect(clearContextSwitch).not.toBeChecked()
 
     const permissionPill = page.getByRole('radiogroup', { name: 'Permissions' })
-    const bypassRadio = permissionPill.getByRole('radio', { name: 'Bypass' })
-    await expect(permissionPill.getByRole('radio', { name: 'Unchanged' })).toBeVisible()
-    // A plan approval opens on Smart, which Claude offers.
-    await expect(permissionPill.getByRole('radio', { name: 'Smart' })).toBeChecked()
-    await expect(permissionPill.getByRole('radio', { name: 'Unchanged' })).not.toBeChecked()
+    const bypassRadio = permissionPill.getByRole('radio', { name: 'Never Ask' })
+    await expect(permissionPill.getByRole('radio', { name: 'No Change' })).toBeVisible()
+    // A plan approval opens on Ask Less, which Claude offers.
+    await expect(permissionPill.getByRole('radio', { name: 'Ask Less' })).toBeChecked()
+    await expect(permissionPill.getByRole('radio', { name: 'No Change' })).not.toBeChecked()
     await expect(bypassRadio).toBeVisible()
     await expect(bypassRadio).not.toBeChecked()
 

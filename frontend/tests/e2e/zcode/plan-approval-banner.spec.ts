@@ -174,7 +174,7 @@ zcodeTest('approves a native ZCode plan into a chosen mode applied after the nat
   await expect(banner).toContainText('Proposed plan')
   await expect(banner).toContainText('Bypass probe')
   // The permission pill of the control actions states the mode that the approval continues in.
-  await controlActions(page).getByRole('radiogroup', { name: 'Permissions' }).getByRole('radio', { name: 'Bypass' }).check()
+  await controlActions(page).getByRole('radiogroup', { name: 'Permissions' }).getByRole('radio', { name: 'Never Ask' }).check()
   await answerPlanReview(page, 'approve')
 
   await expect(banner).toHaveCount(0)

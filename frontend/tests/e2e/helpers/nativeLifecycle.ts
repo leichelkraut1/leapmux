@@ -32,7 +32,7 @@ import { retryUntilPass } from './retryUntilPass'
 import { getGlobalState } from './server'
 import { quotePosixShellArgument, uniqueMarker } from './shellArguments'
 import { RELEASE_POLL_MS } from './toolOutputControl'
-import { assistantBubbles, composerEditor, expectRowsInOrder, interruptButton, messageBubbles, messageContents, resumePausedQueue, sendMessage, tabById, userBubbles, visibleOnly, waitForAgentIdle } from './ui'
+import { assistantBubbles, composerEditor, expectRowsInOrder, interruptButton, messageBubbles, messageContents, sendMessage, tabById, userBubbles, visibleOnly, waitForAgentIdle } from './ui'
 import { closeNativeAgentAndWait, inspectLastTabCloseViaAPI } from './workerTabs'
 
 interface LifecyclePreparation {
@@ -204,8 +204,7 @@ export async function exerciseInterruptTurn(
     }
     // The divider states that the turn ended, so the button goes with the turn, and nothing is left to press.
     await expect(interrupt).toHaveCount(0)
-    // A stop always pauses the queue, so the next prompt waits until the queue resumes.
-    await resumePausedQueue(context.page)
+    // The stop pauses the queue. Nothing waits, so the next prompt goes out without a resume.
   }, async () => {
     if (options.kind === 'tool') {
       writeFileSync(releaseFile, '')

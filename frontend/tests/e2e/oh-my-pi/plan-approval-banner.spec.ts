@@ -197,7 +197,7 @@ ohMyPiTest('approves a native Oh My Pi plan from Write mode into Bypass mode liv
 
   const banner = controlBanner(page)
   await expect(banner).toContainText('Plan ready for review')
-  await controlActions(page).getByRole('radiogroup', { name: 'Permissions' }).getByRole('radio', { name: 'Bypass' }).check()
+  await controlActions(page).getByRole('radiogroup', { name: 'Permissions' }).getByRole('radio', { name: 'Never Ask' }).check()
   await answerPlanReview(page, 'approve')
 
   await expect(banner).toHaveCount(0)

@@ -8,7 +8,7 @@ import * as styles from '../ControlRequestBanner.css'
 /**
  * Display the permission preset choices in the request's decision row.
  * The shared decision footer (`ControlDecisionFooter`) draws this group.
- * Its accessible Permissions name identifies the Unchanged, Smart, and Bypass choices.
+ * Its accessible Permissions name identifies the choices.
  */
 export const ControlPermissionPillGroup: Component<{ pill: ControlPermissionPill }> = props => (
   <div class={styles.controlRequestPill} data-testid="control-permissions-pill-group">

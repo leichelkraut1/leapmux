@@ -136,8 +136,8 @@ describe('PermissionDecisionActions', () => {
     const pill = permissionPillGroup()
     // An ordinary request opens on the preset the session has on. This one
     // reports none, so the group opens on the pill that changes nothing.
-    expect(pill.getByRole('radio', { name: 'Unchanged' })).toBeChecked()
-    expect(pill.getByRole('radio', { name: 'Smart' })).not.toBeChecked()
+    expect(pill.getByRole('radio', { name: 'Keep Asking' })).toBeChecked()
+    expect(pill.getByRole('radio', { name: 'Ask Less' })).not.toBeChecked()
     // The always options live in the scope group, not as their own buttons.
     expect(screen.queryByTestId('control-decision-allow_always')).not.toBeInTheDocument()
     expect(screen.queryByTestId('control-decision-reject_always')).not.toBeInTheDocument()
@@ -237,7 +237,7 @@ describe('PermissionDecisionActions', () => {
   it('applies the chosen permission preset after an allow and never after a reject', async () => {
     const { onDecide, apply } = renderDevinActions()
 
-    fireEvent.click(permissionPillGroup().getByRole('radio', { name: 'Bypass' }))
+    fireEvent.click(permissionPillGroup().getByRole('radio', { name: 'Never Ask' }))
     await fireEvent.click(screen.getByTestId('control-allow-btn'))
     expect(onDecide).toHaveBeenCalledTimes(1)
     expect(apply).toHaveBeenCalledWith({
@@ -266,7 +266,7 @@ describe('PermissionDecisionActions', () => {
       apply,
     })
 
-    fireEvent.click(permissionPillGroup().getByRole('radio', { name: 'Bypass' }))
+    fireEvent.click(permissionPillGroup().getByRole('radio', { name: 'Never Ask' }))
     await fireEvent.click(screen.getByTestId('control-decision-ask'))
 
     expect(onDecide).toHaveBeenCalledOnce()

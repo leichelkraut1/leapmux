@@ -51,7 +51,7 @@ LeapMux saves the file in `.leapmux/uploads/` at the root of the Git worktree. O
 
 Click **Interrupt** in the composer. The agent stops its turn, and the chat and the changed files stay as they are. While the agent waits for your approval, the same button is in the corner of the approval prompt.
 
-An interrupt also pauses the queue of the agent, so that no waiting message starts a new turn. The **Send** button then reads **Queue**, and a new message waits too. Click **Resume** above the composer to send the waiting messages.
+An interrupt also pauses the queue of the agent, so that no waiting message starts a new turn. If no message waits, your next message goes out at once. If messages wait, the **Send** button reads **Queue**, and a new message waits too. Click **Resume** above the composer to send them.
 
 If the agent continues, click **Interrupt** again. If that does not help, [restart the agent](/docs/agents/restart-and-fork/). [What Stops and What Keeps Running](/docs/machines/keep-agents-running/) compares an interrupt with the other ways to stop an agent.
 
