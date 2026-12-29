@@ -78,7 +78,7 @@ Every device that opens the same Hub shows the same workspaces.
 
 ## A team
 
-Run one Hub on a server. Each person gets an account, and adds the machines that they use. LeapMux keeps the accounts apart: nobody sees the workspaces, agents, or terminals of another person, and there is no way to share them.
+Run one Hub on a server. Each person gets an account, and adds the machines that they use. LeapMux keeps the accounts apart: nobody sees the workspaces, agents, or terminals of another person. An administrator can [share single chats](/docs/self-hosting/people-and-sharing/) with guests.
 
 1. Start with [Host a Hub on Your Server](/docs/guides/host-a-hub/).
 2. Before other people use it, go through the [Production Checklist](/docs/self-hosting/production-checklist/).

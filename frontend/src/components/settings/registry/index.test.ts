@@ -11,6 +11,7 @@ import { accountWireDescriptors, goldenAccountSchema } from '~/test-support/acco
 import { makeFakePrefs } from '~/test-support/preferencesFake'
 import { CUSTOM_EDITORS } from '../controls/customEditors'
 import { CATEGORY_IDS } from '../protoRegistry'
+import { descriptorNeedsElevation } from '../types'
 import { ADMIN_ROWS } from './admin'
 import { CUSTOM_EDITOR_OWNS_ITS_VALUE } from './bindings'
 import { CLAIMED_PROTO_KEYS, createBrowserRows } from './index'
@@ -1371,6 +1372,17 @@ describe('admin registry tier', () => {
       if (control.kind === 'custom')
         expect(CUSTOM_EDITORS, `row "${row.descriptor.id}"`).toHaveProperty(control.id)
     }
+  })
+
+  // Sharing asks for no second sign-in, so the row must not claim one, and a
+  // solo Hub has nobody to share with.
+  it('offers People & Sharing without a proven factor, except in solo mode', () => {
+    const row = ADMIN_ROWS.find(r => r.descriptor.id === 'people.sharing')!
+    expect(descriptorNeedsElevation(row.descriptor)).toBe(false)
+    expect(row.descriptor.help).toBe('People can run commands on the PC where a shared chat runs, and see its whole conversation.')
+    expect(row.descriptor.hidden?.()).toBe(false)
+    solo.mockReturnValue(true)
+    expect(row.descriptor.hidden?.()).toBe(true)
   })
 
   it('uses platform-native shortcut labels for chat.enterKeyMode and chat.steerOnSend', () => {

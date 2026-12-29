@@ -28,10 +28,11 @@ func NewWorkerReachAuthorizer(st store.Store) *WorkerReachAuthorizer {
 	return &WorkerReachAuthorizer{store: st}
 }
 
-// AuthorizeWorkerReach satisfies workermgr.ReachAuthorizer: it checks that the
-// user owns the worker (a worker serves only its registrant -- see
-// auth.WorkerCanUse) AND -- for a delegation bearer -- that this worker is one
-// the token's minter is entitled to reach (see verifyDelegationWorkerScope).
+// AuthorizeWorkerReach satisfies workermgr.ReachAuthorizer: it admits a user
+// with whom the owner shared a chat on the worker, and otherwise it checks that
+// the user owns the worker (see auth.WorkerCanUse) AND -- for a delegation
+// bearer -- that this worker is one the token's minter is entitled to reach (see
+// verifyDelegationWorkerScope).
 //
 // WorkerCanUse alone is not enough: it answers "may this USER use this worker",
 // and a delegation token can carry a user the minting worker does not own. Both
@@ -43,6 +44,17 @@ func (a *WorkerReachAuthorizer) AuthorizeWorkerReach(ctx context.Context, user *
 	worker, ok, err := auth.WorkerCanUse(ctx, a.store, workerID, user.ID)
 	if err != nil {
 		return wrappedConnectError(connect.CodeInternal, err)
+	}
+	// A share never admits a delegation bearer: it belongs to an agent, and the
+	// owner shared the chat with a person.
+	if worker != nil && !ok && auth.WorkerUsableNow(worker) && !user.Credential.IsDelegation() {
+		shared, err := liveSharedAgents(ctx, a.store, user.ID, workerID)
+		if err != nil {
+			return wrappedConnectError(connect.CodeInternal, err)
+		}
+		if len(shared) > 0 {
+			return nil
+		}
 	}
 	if worker == nil || !ok || !auth.WorkerUsableNow(worker) {
 		return connect.Errorf(connect.CodeNotFound, "worker not found")

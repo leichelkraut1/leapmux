@@ -303,4 +303,41 @@ func (s *Suite) testOAuthProviders(t *testing.T) {
 		})
 		assert.ErrorIs(t, err, store.ErrNotFound)
 	})
+
+	t.Run("update client keeps the row and its links", func(t *testing.T) {
+		st := s.NewStore(t)
+		provID := seedProvider(t, st, "client-prov", true)
+		before, err := st.OAuthProviders().GetByID(ctx, provID)
+		require.NoError(t, err)
+		untouched := SeedOAuthProvider(t, st, "client-other")
+		user := SeedUser(t, st, "client-user")
+		require.NoError(t, st.OAuthUserLinks().Create(ctx, store.CreateOAuthUserLinkParams{
+			UserID: userid.MustNew(user.ID), ProviderID: provID, ProviderSubject: "sub-client",
+		}))
+
+		require.NoError(t, st.OAuthProviders().UpdateClient(ctx, store.UpdateOAuthProviderClientParams{
+			ID:           provID,
+			ClientID:     "new-client-id",
+			ClientSecret: []byte("new-client-secret"),
+		}))
+
+		want := *before
+		want.ClientID = "new-client-id"
+		want.ClientSecret = []byte("new-client-secret")
+		got, err := st.OAuthProviders().GetByID(ctx, provID)
+		require.NoError(t, err)
+		assert.Equal(t, &want, got)
+		other, err := st.OAuthProviders().GetByID(ctx, untouched.ID)
+		require.NoError(t, err)
+		assert.Equal(t, untouched, other)
+		_, err = st.OAuthUserLinks().Get(ctx, store.GetOAuthUserLinkParams{
+			ProviderID: provID, ProviderSubject: "sub-client",
+		})
+		require.NoError(t, err)
+
+		err = st.OAuthProviders().UpdateClient(ctx, store.UpdateOAuthProviderClientParams{
+			ID: "missing-provider-id", ClientID: "x", ClientSecret: []byte("y"),
+		})
+		assert.ErrorIs(t, err, store.ErrNotFound)
+	})
 }

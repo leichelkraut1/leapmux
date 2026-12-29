@@ -145,6 +145,35 @@ func (s *Suite) testOAuthUserLinks(t *testing.T) {
 		assert.Equal(t, user.ID, link.UserID)
 	})
 
+	t.Run("delete by user frees the identity after a soft delete", func(t *testing.T) {
+		st := s.NewStore(t)
+		removed := SeedUser(t, st, "oul-dbu-removed")
+		other := SeedUser(t, st, "oul-dbu-other")
+		prov1 := SeedOAuthProvider(t, st, "oul-dbu-prov1")
+		prov2 := SeedOAuthProvider(t, st, "oul-dbu-prov2")
+		link := func(user *store.User, prov *store.OAuthProvider, subject string) error {
+			return st.OAuthUserLinks().Create(ctx, store.CreateOAuthUserLinkParams{
+				UserID: userid.MustNew(user.ID), ProviderID: prov.ID, ProviderSubject: subject,
+			})
+		}
+		require.NoError(t, link(removed, prov1, "sub-1"))
+		require.NoError(t, link(removed, prov2, "sub-2"))
+		require.NoError(t, link(other, prov1, "sub-other"))
+		require.NoError(t, st.Users().Delete(ctx, removed.ID))
+
+		require.NoError(t, st.OAuthUserLinks().DeleteByUser(ctx, userid.MustNew(removed.ID)))
+		links, err := st.OAuthUserLinks().ListByUser(ctx, userid.MustNew(removed.ID))
+		require.NoError(t, err)
+		assert.Empty(t, links)
+		links, err = st.OAuthUserLinks().ListByUser(ctx, userid.MustNew(other.ID))
+		require.NoError(t, err)
+		assert.Len(t, links, 1, "another user's link must survive")
+
+		// The same identity can link to a new account.
+		again := SeedUser(t, st, "oul-dbu-again")
+		require.NoError(t, link(again, prov1, "sub-1"))
+	})
+
 	t.Run("list by user empty", func(t *testing.T) {
 		st := s.NewStore(t)
 		user := SeedUser(t, st, "oul-listempty-user")

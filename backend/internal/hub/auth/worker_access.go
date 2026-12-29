@@ -9,9 +9,9 @@ import (
 )
 
 // WorkerCanUse reports whether userID is the registrant of workerID.
-// A Worker serves exactly one user — the one it is registered to —
-// and there is no mechanism for conveying its use to anybody else, so
-// registration is the whole rule.
+// A Worker belongs to exactly one user — the one it is registered to —
+// so registration is the whole rule. A shared chat does not count here:
+// only service.WorkerReachAuthorizer admits it, for a channel.
 //
 // Returns the worker record so callers can apply additional filters
 // without a re-fetch. Both the channel-service path and the CRDT auth

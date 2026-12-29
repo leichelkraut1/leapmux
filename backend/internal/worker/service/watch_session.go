@@ -147,8 +147,33 @@ func (s *watchSession) apply(r *leapmuxv1.WatchEventsRequest) {
 	// up watching nothing of that kind rather than keeping what it had.
 	agentReq, agentDenied := partitionByScope(s.caller, r.GetAgents(), leapmuxv1.Scope_SCOPE_AGENT_READ, agentEntryIDs)
 	termReq, termDenied := partitionByScope(s.caller, r.GetTerminals(), leapmuxv1.Scope_SCOPE_TERMINAL_READ, terminalEntryIDs)
+	// The later revisions of a stream never meet the method gate, so a guest is
+	// held to the shared chats here, on every revision.
+	var guestErr error
+	if !callerIsWorkerOwner(s.svc, s.caller.UserID) {
+		var allowed []*leapmuxv1.WatchAgentEntry
+		var foreign []*leapmuxv1.WatchRejection
+		allowed, foreign, guestErr = s.svc.partitionForGuest(s.ctx, s.caller, agentReq)
+		if guestErr == nil {
+			agentReq, agentDenied = allowed, append(agentDenied, foreign...)
+		}
+		// The zero Caller holds no scope, so every terminal is refused.
+		termReq, termDenied = partitionByScope(channel.Caller{}, r.GetTerminals(), leapmuxv1.Scope_SCOPE_TERMINAL_READ, terminalEntryIDs)
+	}
 
-	agentResult := s.resolveAgents(agentReq)
+	var agentResult resolveResult
+	if guestErr != nil {
+		// Not applied: the guest keeps the registrations that an earlier revision
+		// checked, and the client retries.
+		slog.Warn("WatchEvents: resolve the chats of a guest", "error", guestErr)
+		ids := make([]string, len(agentReq))
+		for i, entry := range agentReq {
+			ids[i] = entry.GetAgentId()
+		}
+		agentResult.rejections = lookupFailedRejections(ids)
+	} else {
+		agentResult = s.resolveAgents(agentReq)
+	}
 	termResult := s.resolveTerminals(termReq)
 	agentResult.rejections = append(agentResult.rejections, agentDenied...)
 	termResult.rejections = append(termResult.rejections, termDenied...)

@@ -27,6 +27,7 @@ export const CUSTOM_EDITOR_IDS = [
   'accountConnectedApps',
   'accountAppRegistrations',
   'hubWideAppRegistrations',
+  'peopleSharing',
   'keyPins',
   'networkAccess',
   'trustedProxies',
@@ -211,7 +212,7 @@ export interface SettingRowModel {
   binding: SettingBinding
 }
 
-export type CategoryId = 'agents' | 'devtools' | 'appearance' | 'notifications' | 'chat' | 'terminal' | 'desktop' | 'files' | 'usage' | 'shortcuts' | 'advanced' | 'account' | 'general' | 'signup' | 'email' | 'captcha' | 'rate-limits' | 'limits' | 'apps' | 'network'
+export type CategoryId = 'agents' | 'devtools' | 'appearance' | 'notifications' | 'chat' | 'terminal' | 'desktop' | 'files' | 'usage' | 'shortcuts' | 'advanced' | 'account' | 'general' | 'signup' | 'email' | 'captcha' | 'rate-limits' | 'limits' | 'apps' | 'network' | 'people'
 
 /**
  * A component rendering the whole-setting editor for a CustomEditorId.

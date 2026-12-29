@@ -773,6 +773,76 @@ func TestRequestAccountRecovery_AdminUnconfirmedAddressGetsNoLink(t *testing.T) 
 	assert.Equal(t, "confirmed@example.com", sender.snapshot()[0].To)
 }
 
+// A recovery link would let a guest set a password and bypass the identity
+// provider.
+func TestRequestAccountRecovery_GuestGetsNoLink(t *testing.T) {
+	t.Parallel()
+
+	sender := &mailSenderDouble{}
+	client, st := setupAccountRecoveryAuthServiceConfigured(t, sender, func(t *testing.T, set *settings.Manager) {
+		seedSMTP(t, set)
+		require.NoError(t, settings.KeyInvitedPeopleOnly.Set(t.Context(), set, true))
+	})
+	guest, err := service.CreateInvitedAccount(t.Context(), st, "guest@example.com", false)
+	require.NoError(t, err)
+	_, err = service.CreateInvitedAccount(t.Context(), st, "owner@example.com", true)
+	require.NoError(t, err)
+
+	for _, identifier := range []string{"guest@example.com", guest.Username} {
+		_, err = client.RequestAccountRecovery(t.Context(), &leapmuxv1.RequestAccountRecoveryRequest{Identifier: identifier})
+		require.NoError(t, err, "the response is uniform; only the mail differs")
+	}
+	assert.Empty(t, sender.snapshot())
+	row, err := st.Users().GetByID(t.Context(), guest.ID)
+	require.NoError(t, err)
+	assert.Empty(t, row.PendingRecoveryToken)
+
+	_, err = client.RequestAccountRecovery(t.Context(), &leapmuxv1.RequestAccountRecoveryRequest{Identifier: "owner@example.com"})
+	require.NoError(t, err)
+	require.Len(t, sender.snapshot(), 1)
+	assert.Equal(t, "owner@example.com", sender.snapshot()[0].To)
+}
+
+// A link that was sent before the Hub became invited-only must not give a guest a
+// password. An administrator still recovers.
+func TestCompleteAccountRecovery_GuestCannotSpendAnEarlierLink(t *testing.T) {
+	t.Parallel()
+
+	sender := &mailSenderDouble{}
+	var set *settings.Manager
+	client, st := setupAccountRecoveryAuthServiceConfigured(t, sender, func(t *testing.T, manager *settings.Manager) {
+		seedSMTP(t, manager)
+		set = manager
+	})
+	for _, tc := range []struct {
+		email   string
+		isAdmin bool
+	}{{"guest@example.com", false}, {"owner@example.com", true}} {
+		require.NoError(t, settings.KeyInvitedPeopleOnly.Set(t.Context(), set, false))
+		user, err := service.CreateInvitedAccount(t.Context(), st, tc.email, tc.isAdmin)
+		require.NoError(t, err)
+		_, err = client.RequestAccountRecovery(t.Context(), &leapmuxv1.RequestAccountRecoveryRequest{Identifier: tc.email})
+		require.NoError(t, err)
+		sent := sender.snapshot()
+		token := extractAccountRecoveryToken(sent[len(sent)-1].Body)
+		require.NotEmpty(t, token)
+
+		require.NoError(t, settings.KeyInvitedPeopleOnly.Set(t.Context(), set, true))
+		_, err = client.CompleteAccountRecoveryPassword(t.Context(), &leapmuxv1.CompleteAccountRecoveryPasswordRequest{
+			Token: token, NewPassword: "newpass12345",
+		})
+		row, getErr := st.Users().GetByID(t.Context(), user.ID)
+		require.NoError(t, getErr)
+		if tc.isAdmin {
+			require.NoError(t, err)
+			assert.NotEqual(t, user.PasswordHash, row.PasswordHash)
+			continue
+		}
+		assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+		assert.Equal(t, user.PasswordHash, row.PasswordHash)
+	}
+}
+
 // TestRequestAccountRecovery_UsesTheServiceClock pins that the recovery expiry
 // comes from the service's own seam and not from the wall clock.
 //

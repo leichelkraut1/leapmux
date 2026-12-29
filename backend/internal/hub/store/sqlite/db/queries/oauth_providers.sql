@@ -19,6 +19,9 @@ UPDATE oauth_providers SET enabled = ? WHERE id = ?;
 -- name: UpdateOAuthProviderClientSecret :execrows
 UPDATE oauth_providers SET client_secret = ? WHERE id = ?;
 
+-- name: UpdateOAuthProviderClient :execrows
+UPDATE oauth_providers SET client_id = ?, client_secret = ? WHERE id = ?;
+
 -- name: DeleteOAuthProvider :exec
 DELETE FROM oauth_providers WHERE id = ?;
 

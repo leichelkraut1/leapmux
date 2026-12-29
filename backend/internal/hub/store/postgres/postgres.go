@@ -188,6 +188,9 @@ func (s *pgStore) OAuthProviders() store.OAuthProviderStore { return &oauthProvi
 func (s *pgStore) OAuthUserLinks() store.OAuthUserLinkStore {
 	return &oauthUserLinkStore{conn: s.conn}
 }
+func (s *pgStore) ChatShares() store.ChatShareStore {
+	return &chatShareStore{conn: s.conn}
+}
 func (s *pgStore) PasskeyCredentials() store.PasskeyCredentialStore {
 	return &passkeyCredentialStore{conn: s.conn}
 }

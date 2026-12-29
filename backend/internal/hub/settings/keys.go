@@ -485,6 +485,17 @@ var (
 			Fields:       []Field{{Name: "", Label: "Open sign-up", Kind: FieldBool}},
 		})
 
+	// While on, sign-up is closed and every account that is not an
+	// administrator is a guest: see SignupEnabledEffective and auth.Policy.
+	KeyInvitedPeopleOnly = NewKey[bool]("invited_people_only").
+				WithUI(UIMeta{
+			Category:     "signup",
+			Title:        "Invited people only",
+			Summary:      "whether only people that an administrator added can sign in; they see only the chats shared with them",
+			HiddenInSolo: true,
+			Fields:       []Field{{Name: "", Label: "Invited people only", Kind: FieldBool}},
+		})
+
 	// Solo READS this, so it stays administrable there. A solo hub whose
 	// account holds a password authenticates its TCP callers with an ordinary
 	// session, and Login mints that session for the duration this key states.
@@ -727,6 +738,7 @@ var (
 func CoreDescriptors() []Descriptor {
 	return []Descriptor{
 		KeySignupEnabled,
+		KeyInvitedPeopleOnly,
 		KeyPublicURL,
 		KeySecureCookies,
 		KeySessionDurationSeconds,
@@ -754,7 +766,12 @@ func EmailVerificationEffective(s *Snapshot) bool {
 // the key keeps reporting customized=false in dev — a row stays an operator
 // write — and so the hub never persists dev-ness into a database another
 // hub shares.
+//
+// invited_people_only closes sign-up whatever the other two say.
 func SignupEnabledEffective(s *Snapshot, devMode bool) bool {
+	if KeyInvitedPeopleOnly.Of(s) {
+		return false
+	}
 	if devMode && !s.Customized(KeySignupEnabled) {
 		return true
 	}

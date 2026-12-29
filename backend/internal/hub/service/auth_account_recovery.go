@@ -11,6 +11,7 @@ import (
 
 	leapmuxv1 "github.com/leapmux/leapmux/generated/proto/leapmux/v1"
 	pwdhash "github.com/leapmux/leapmux/internal/hub/password"
+	"github.com/leapmux/leapmux/internal/hub/settings"
 	"github.com/leapmux/leapmux/internal/hub/store"
 	"github.com/leapmux/leapmux/internal/util/id"
 	"github.com/leapmux/leapmux/internal/util/userid"
@@ -86,6 +87,11 @@ func (s *AuthService) RequestAccountRecovery(ctx context.Context, req *leapmuxv1
 	// administrator branch writes the new address straight to the email
 	// column and clears any pending row.
 	if !user.EmailVerified && s.emailVerificationRequired(ctx) {
+		return &leapmuxv1.RequestAccountRecoveryResponse{}, nil
+	}
+	// A guest signs in through the identity provider that the administrator chose.
+	// A recovery link would let the guest set a password and bypass it.
+	if !user.IsAdmin && settings.KeyInvitedPeopleOnly.Of(s.snap(ctx)) {
 		return &leapmuxv1.RequestAccountRecoveryResponse{}, nil
 	}
 	// Only an identifier with an account causes the token and the email, and an SMTP
@@ -330,8 +336,19 @@ func (s *AuthService) spendRecoveryToken(
 	passwordSet bool,
 	afterPasskeys func(tx store.Store) error,
 ) (*store.RecoveryRevocation, error) {
+	invitedPeopleOnly := settings.KeyInvitedPeopleOnly.Of(s.snap(ctx))
 	var revoked *store.RecoveryRevocation
 	err := s.store.RunInUserAuthTransaction(ctx, uid, func(tx store.Store) error {
+		// A link can be older than the setting that makes its account a guest.
+		if invitedPeopleOnly {
+			user, err := tx.Users().GetByID(ctx, userID)
+			if err != nil && !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+			if err != nil || !user.IsAdmin {
+				return connect.Errorf(connect.CodeNotFound, "invalid or expired recovery token")
+			}
+		}
 		var completeErr error
 		revoked, completeErr = tx.Users().CompleteRecovery(ctx, store.CompleteRecoveryParams{
 			ID:                    userID,

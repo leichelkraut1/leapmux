@@ -126,6 +126,43 @@ describe('TabContextMenu', () => {
     expect(screen.queryByRole('menuitem')).toBeNull()
   })
 
+  it('offers Share… after Rename for a root chat, and only where sharing is wired', () => {
+    const onShare = vi.fn()
+    const root: Tab = {
+      type: TabType.AGENT,
+      id: 'agent',
+      workerId: 'laptop',
+      workspaceId: 'other',
+      parentTabId: '',
+    }
+    const [tab, setTab] = createSignal<Tab>(root)
+    const [share, setShare] = createSignal<typeof onShare | undefined>(onShare)
+    const [archived, setArchived] = createSignal(false)
+    render(() => <TabContextMenu {...sharedTabMenuActions(tab(), { onShare: share() }, archived())} onRename={() => {}} />)
+
+    const item = screen.getByRole('menuitem', { name: 'Share…' })
+    expect(screen.getByTestId('tab-menu-rename').nextElementSibling).toBe(item)
+    fireEvent.click(item)
+    expect(onShare).toHaveBeenCalledExactlyOnceWith(root)
+
+    setTab({
+      ...root,
+      nativeRootAgentId: 'parent',
+    })
+    expect(screen.queryByTestId('tab-menu-share')).not.toBeInTheDocument()
+    setTab({
+      ...root,
+      type: TabType.TERMINAL,
+    } as Tab)
+    expect(screen.queryByTestId('tab-menu-share')).not.toBeInTheDocument()
+    setTab(root)
+    setArchived(true)
+    expect(screen.queryByTestId('tab-menu-share')).not.toBeInTheDocument()
+    setArchived(false)
+    setShare(undefined)
+    expect(screen.queryByTestId('tab-menu-share')).not.toBeInTheDocument()
+  })
+
   it('opens a fresh sibling from the current agent or terminal and disables the action during close', () => {
     const onNewWithSameSettings = vi.fn()
     const [archived, setArchived] = createSignal(false)

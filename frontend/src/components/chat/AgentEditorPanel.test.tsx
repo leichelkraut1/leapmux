@@ -2065,6 +2065,13 @@ describe('agent editor panel', () => {
     expect(screen.getByTestId('send-button')).not.toHaveClass('outline')
   })
 
+  // The row is aligned to its end, so only what stands before a button can come and go without
+  // moving it.
+  it('puts Interrupt before the buttons that stay', () => {
+    renderPanel({ agentActivity: AgentActivityState.WORKING, onInterrupt: vi.fn() })
+    expect(screen.getByTestId('composer-actions').querySelector('button')).toBe(screen.getByTestId('interrupt-button'))
+  })
+
   it('stops interrupt loading when the request settles and background work keeps the button visible', async () => {
     let finishInterrupt: () => void = () => {}
     const onInterrupt = vi.fn(() => new Promise<void>((resolve) => {

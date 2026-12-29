@@ -42,6 +42,29 @@ The modes `hub`, `solo`, and `dev` read these options.
 - **`solo` and `dev`:** The Hub uses `<data_dir>/hub/`, and its Worker uses `<data_dir>/worker/`. The database is therefore `<data_dir>/hub/hub.db`, and the key file is `<data_dir>/hub/encryption.key`.
 - **`encryption_key_path` in `solo` and `dev`:** Set it in the config file, or with `LEAPMUX_HUB_ENCRYPTION_KEY_PATH`.
 
+### Sign-in and sharing options
+
+These options set up sign-in with Google for people that you invite. [People and Sharing](/docs/self-hosting/people-and-sharing/) shows the steps. They have no flag, because other users of the machine can see the flags of a process.
+
+Set them as environment variables, in the [`.env` file](#the-env-file), or in the config file. The key in the config file is the name without the prefix, in small letters, such as `admin_email`. At each start, the Hub copies the values into its database.
+
+- **`LEAPMUX_HUB_ADMIN_EMAIL`:** The email address of the administrator. Separate several addresses with commas. The Hub turns on `invited_people_only`, and makes sure that each address has an administrator account. If an account that is not an administrator has the address without a verification, the Hub does not change that account, and writes an error to its log.
+- **`LEAPMUX_HUB_GOOGLE_CLIENT_ID` and `LEAPMUX_HUB_GOOGLE_CLIENT_SECRET`:** The ID and the secret of your OAuth client at Google. The Hub adds the provider, or updates its client. It needs both values.
+- **`LEAPMUX_HUB_GOOGLE_PROVIDER_ID`:** The ID in the redirect URI `/auth/idp/<id>/callback`. Without a value, it is `google`.
+- **`LEAPMUX_HUB_PUBLIC_URL`:** The value for the Hub setting [`public_url`](#hub-settings), with the same rules. It replaces the value that you set in the app.
+
+An option without a value changes nothing. If you delete a value, the Hub keeps what it copied before. The mode `solo` ignores these options.
+
+### The .env file
+
+The Hub also reads environment variables from the file `.env` in the folder of its config file, by default `~/.config/leapmux/<mode>/.env`. The file can hold each variable with the prefix `LEAPMUX_HUB_`.
+
+- **Format:** One `KEY=value` on each line. A line that starts with `#` is a comment. One pair of quotation marks around a value is not a part of the value. LeapMux replaces no variable inside a value.
+- **Order:** A flag and a real environment variable win over `.env`, and `.env` wins over the config file.
+- **Log:** At each start, the Hub writes the path of the file to its log, and never a value.
+
+A standalone Worker does not read this file.
+
 ### The Worker of `solo` and `dev`
 
 In `solo` and `dev`, the Hub runs a Worker in the same process. This Worker has no config file of its own. Its options are in `solo.yaml` or `dev.yaml`, are flags of `leapmux daemon solo start`, or have the prefix `LEAPMUX_HUB_`.
@@ -69,6 +92,7 @@ Every change applies immediately, except a change of `max_message_size_bytes` or
 | `trusted_proxy_header` | String | `x-forwarded` | `x-forwarded` or `forwarded`, as [How the Hub reads the headers](/docs/self-hosting/configuration/#how-the-hub-reads-the-headers) explains. |
 | `extra_listen_addresses` | `{"addresses": [...]}` | *(empty)* | `solo` only. At most 8 addresses with a port, such as `192.168.1.20:4327`, or `*:4327` for all interfaces. No host names. |
 | `signup_enabled` | Boolean | `false`, but `true` in `dev` | Lets everybody who reaches the Hub create an account. |
+| `invited_people_only` | Boolean | `false` | Closes sign-up, and limits every account that is not an administrator to the chats that are shared with it. The Hub turns it on at each start when `admin_email` is set. |
 | `session_duration_seconds` | Integer | `604800` (7 days) | A sign-in ends after this time without use. From `300` to `315360000` (10 years). |
 | `open_app_registration` | Boolean | `false` | Lets every caller register an OAuth app. See [App Authorization](/docs/self-hosting/app-authorization/). |
 
@@ -78,7 +102,7 @@ Every change applies immediately, except a change of `max_message_size_bytes` or
   - You add an entry to `trusted_proxy_ranges`. This applies to everybody who uses LeapMux through that proxy, if the proxy reports `https`.
 - **When you undo one of these changes,** everybody stays signed in.
 - **Without `public_url`:** The Hub builds its links from the first TCP address in `listen`. For `:4327`, `0.0.0.0:4327`, and `[::]:4327`, the host is `localhost`. The scheme is `https` when `secure_cookies` is `true`, or when a trusted proxy reports `https` for the request. The addresses that a `leapmux` command prints for a sign-in, an [elevation](/docs/security/authentication/#elevation-on-the-command-line), or a new Worker are an exception: their host is the one that the command used to reach the Hub.
-- **In `solo`:** The settings `signup_enabled`, `smtp`, `mail_limits`, `captcha.*`, `rate_limit.captcha`, `rate_limit.elevation`, `rate_limit.email_change`, and `rate_limit.worker_approval` do not exist, because there is only one account and no email.
+- **In `solo`:** The settings `signup_enabled`, `invited_people_only`, `smtp`, `mail_limits`, `captcha.*`, `rate_limit.captcha`, `rate_limit.elevation`, `rate_limit.email_change`, and `rate_limit.worker_approval` do not exist, because there is only one account and no email.
 
 ### Email settings
 

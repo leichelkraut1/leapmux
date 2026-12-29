@@ -14,6 +14,10 @@ type Preset struct {
 	ResponseMode leapmuxv1.OAuthResponseMode
 }
 
+// GoogleProviderID is the default id of the Google provider that the .env file
+// configures, so its redirect URI is known before the first start.
+const GoogleProviderID = "google"
+
 // Presets maps provider type aliases to their default configurations.
 var Presets = map[string]Preset{
 	"github": {

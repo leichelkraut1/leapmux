@@ -111,7 +111,7 @@ import { stringParam } from '~/lib/searchParam'
 import { shallowEqualArrays } from '~/lib/shallowEqual'
 import { emitAccountStateChanged, emitUserSettingsPush } from '~/lib/sync/accountStateBus'
 import { generateId } from '~/lib/sync/id'
-import { printConsoleBanner } from '~/lib/systemInfo'
+import { isSoloMode, printConsoleBanner } from '~/lib/systemInfo'
 import { tabPayloadView } from '~/lib/tabPayload'
 import { runTabSwitchTrace } from '~/lib/tabSwitchPerf'
 import { DEFAULT_TERMINAL_COLS, DEFAULT_TERMINAL_ROWS } from '~/lib/terminal'
@@ -140,6 +140,7 @@ import { createQuakeTerminalStore, quakeKeyForTab, quakeKeyId } from '~/stores/q
 import { focusedRepoKeyFromTab, gitStatusProbePath, repoKey } from '~/stores/repoGit'
 import { createRepoGitStore } from '~/stores/repoGit.store'
 import { createSectionStore } from '~/stores/section.store'
+import { clearShareableChats, requestShareTarget, syncShareableChats } from '~/stores/shareableChats.store'
 import { sshHostsStore } from '~/stores/sshHosts.store'
 import { agentTabToInfo, isTabReadyForGitStatus, rootAgentIdFor, tabDisplayLabel, tabKey } from '~/stores/tab.helpers'
 import { attentionTabKindFromProto, createTabAttentionAckStore } from '~/stores/tabAttentionAck.store'
@@ -198,7 +199,7 @@ import { useFloatingWindowOps } from './useFloatingWindowOps'
 import { useFocusInvariant } from './useFocusInvariant'
 import { useLauncher } from './useLauncher'
 import { useLayoutRuntime } from './useLayoutRuntime'
-import { setShowTranscriptSearch, showTranscriptSearch } from './UserMenuState'
+import { openPreferences, setShowTranscriptSearch, showTranscriptSearch } from './UserMenuState'
 import { useTabCreation } from './useTabCreation'
 import { useTabHydrators } from './useTabHydrators'
 import { useTabOperations } from './useTabOperations'
@@ -2975,7 +2976,27 @@ export const AppShell: Component = () => {
   })
   onCleanup(auth.onAccountEnd(restart.reset))
   onCleanup(restart.reset)
+  const canShareChats = createMemo(() => auth.user()?.isAdmin === true && !isSoloMode())
+  syncShareableChats({
+    ready: () => canShareChats() && isBootstrapped() && workspaceStore.state.loaded && sectionStore.state.loaded,
+    workspaces: () => workspaceStore.state.workspaces,
+    isArchived: isWorkspaceArchived,
+    tabsFor: tabView.forWorkspace,
+    isWorkerOnline: isWorkerOnlineForPolicy,
+    workerName: workerInfoStore.getName,
+  })
+  onCleanup(auth.onAccountEnd(clearShareableChats))
+  const shareTab = (tab: Tab) => {
+    requestShareTarget(tab.id)
+    openPreferences('admin-people')
+  }
+
   const sharedTabActions = {
+    get onShare() {
+      return canShareChats()
+        ? shareTab
+        : undefined
+    },
     restartAction: restart.actionFor,
     onTogglePin: tabOps.handleTogglePin,
     onNewWithSameSettings: (tab) => {
@@ -3603,6 +3624,8 @@ export const AppShell: Component = () => {
       onReopenClosedTab: (wsId) => { void closedTabReopen.reopenLast(wsId) },
       canReopenClosedTab: wsId => closedTabReopen.canReopen(wsId),
       ...sharedTabActions,
+      // Again, because the spread above reads the getter once.
+      get onShare() { return sharedTabActions.onShare },
       onRevealSource: (tab) => {
         if (!isMobileLayout())
           locateWorkspaceTab(tab)

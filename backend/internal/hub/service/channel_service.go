@@ -199,6 +199,14 @@ func (s *ChannelService) OpenChannel(
 			if err := s.validateCurrentAuth(user); err != nil {
 				return err
 			}
+			// Read under the channel operation lock: a change of the shares
+			// commits first and closes this channel next, so an open that read
+			// the old list cannot survive it.
+			sharedAgentIDs, scopes, refusal := s.channelGrant(ctx, user, workerID)
+			if refusal != nil {
+				openReject = refusal
+				return nil
+			}
 			openAttempted = true
 			resp, sendErr := s.pending.SendAndWait(ctx, conn, &leapmuxv1.ConnectResponse{
 				Payload: &leapmuxv1.ConnectResponse_ChannelOpen{
@@ -218,13 +226,14 @@ func (s *ChannelService) OpenChannel(
 						// refuses an empty list outright, so a hub that stopped
 						// sending this opens no channel at all rather than
 						// silently promoting a narrow app to full authority.
-						GrantedScopes: authscope.ScopesToWire(user.Scopes),
+						GrantedScopes: authscope.ScopesToWire(scopes),
 						// Only a Worker mints a delegation bearer, and it opens a
 						// channel with one to relay the calls of its tabs. The
 						// minter rides the handshake on the same terms as the
 						// identity, so the target trusts the call source that
 						// such a channel states and refuses it on any other.
 						RelayWorkerId:    user.Credential.WorkerScopeID(),
+						SharedAgentIds:   sharedAgentIDs,
 						HandshakePayload: req.GetHandshakePayload(),
 						MaxMessageSize:   uint64(s.channelMgr.MaxMessageSize()),
 					},
@@ -328,6 +337,34 @@ func (s *ChannelService) OpenChannel(
 		UserId:           user.ID.String(),
 		MaxMessageSize:   uint64(effectiveMax),
 	}, nil
+}
+
+// sharedChatScopes is the most that a channel on somebody else's Worker carries.
+var sharedChatScopes = authscope.MustNew(
+	leapmuxv1.Scope_SCOPE_WORKER_READ,
+	leapmuxv1.Scope_SCOPE_AGENT_READ,
+	leapmuxv1.Scope_SCOPE_AGENT_WRITE,
+)
+
+// channelGrant returns what a new channel to workerID may do. The owner gets
+// the scopes of the credential and no shared list. Anybody else gets the chats
+// shared with them, or a refusal.
+func (s *ChannelService) channelGrant(ctx context.Context, user *auth.UserInfo, workerID string) ([]string, authscope.ScopeSet, error) {
+	_, isOwner, err := auth.WorkerCanUse(ctx, s.store, workerID, user.ID)
+	if err != nil {
+		return nil, authscope.ScopeSet{}, wrappedConnectError(connect.CodeInternal, err)
+	}
+	if isOwner {
+		return nil, user.Scopes, nil
+	}
+	shared, err := liveSharedAgents(ctx, s.store, user.ID, workerID)
+	if err != nil {
+		return nil, authscope.ScopeSet{}, wrappedConnectError(connect.CodeInternal, err)
+	}
+	if len(shared) == 0 {
+		return nil, authscope.ScopeSet{}, connect.Errorf(connect.CodeNotFound, "worker not found")
+	}
+	return shared, user.Scopes.NarrowTo(sharedChatScopes), nil
 }
 
 func (s *ChannelService) requireCurrentAuth(ctx context.Context) (*auth.UserInfo, error) {

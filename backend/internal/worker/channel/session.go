@@ -88,8 +88,12 @@ type channelSession struct {
 	// for every other channel. Like Scopes it is fixed for the life of the
 	// session, and it is the only reason a request may state a CallSource.
 	RelayWorkerID string
-	Session       *noiseutil.Session
-	sender        *channelSender // shared sender for this channel (protects Encrypt+Send)
+	// SharedAgents are the chats this user may use on a Worker they do not own,
+	// as the Hub announced them. Like Scopes it is fixed for the life of the
+	// session: the Hub closes the channel when the list changes.
+	SharedAgents []string
+	Session      *noiseutil.Session
+	sender       *channelSender // shared sender for this channel (protects Encrypt+Send)
 	// ctx is the session-scoped context handed to every inner-RPC
 	// handler dispatched on this channel. cancel fires on HandleClose
 	// (and CloseAll) so handlers that pass ctx to subprocesses /
@@ -462,6 +466,16 @@ func (m *Manager) HandleOpenAttempt(req *leapmuxv1.ChannelOpenRequest, attempt O
 		)
 	}
 
+	// A relay carries the owner's own agents, so it is never also a guest.
+	if req.GetRelayWorkerId() != "" && len(req.GetSharedAgentIds()) > 0 {
+		slog.Warn("rejecting channel open: a relay channel names shared chats", "channel_id", req.GetChannelId())
+		return channelwire.NewChannelOpenError(
+			req.GetChannelId(),
+			"a relay channel cannot name shared chats",
+			leapmuxv1.ChannelOpenErrorCode_CHANNEL_OPEN_ERROR_CODE_RELAY_REFUSED,
+		)
+	}
+
 	if refusesRelay {
 		return rejectRelay(req)
 	}
@@ -559,6 +573,7 @@ func (m *Manager) HandleOpenAttempt(req *leapmuxv1.ChannelOpenRequest, attempt O
 		UserID:        uid,
 		Scopes:        scopes,
 		RelayWorkerID: req.GetRelayWorkerId(),
+		SharedAgents:  req.GetSharedAgentIds(),
 		Session:       session,
 		sender: &channelSender{
 			channelID:      req.GetChannelId(),
@@ -1464,6 +1479,7 @@ func (b *boundSender) BindStream(ctrl StreamController) (release func(), ok bool
 func (s *channelSession) Caller() Caller {
 	caller := NewCaller(s.UserID, s.Scopes)
 	caller.RelayWorkerID = s.RelayWorkerID
+	caller.SharedAgents = s.SharedAgents
 	caller.ChannelLifetime = s.lifetime
 	caller.InitiatingWorkerID = s.RelayWorkerID
 	if s.RelayWorkerID != "" {

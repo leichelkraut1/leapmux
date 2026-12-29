@@ -297,6 +297,9 @@ func (s *mysqlStore) OAuthProviders() store.OAuthProviderStore {
 func (s *mysqlStore) OAuthUserLinks() store.OAuthUserLinkStore {
 	return &oauthUserLinkStore{conn: s.conn}
 }
+func (s *mysqlStore) ChatShares() store.ChatShareStore {
+	return &chatShareStore{conn: s.conn}
+}
 func (s *mysqlStore) PasskeyCredentials() store.PasskeyCredentialStore {
 	return &passkeyCredentialStore{conn: s.conn}
 }

@@ -2,10 +2,11 @@ import type { Component } from 'solid-js'
 
 import type { OAuthProviderInfo } from '~/generated/proto/leapmux/v1/auth_pb'
 import { A, useNavigate, useSearchParams } from '@solidjs/router'
-import { createEffect, createSignal, Show } from 'solid-js'
+import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js'
 import { actionsFooter } from '~/components/common/actionsFooter.css'
 import { AuthMethodPillGroup } from '~/components/common/AuthMethodPillGroup'
 import { CaptchaSection } from '~/components/common/CaptchaSection'
+import { CollapsibleToggle } from '~/components/common/CollapsibleToggle'
 import { DesktopResetRecovery } from '~/components/common/DesktopResetRecovery'
 import { OAuthProviderList } from '~/components/common/OAuthProviderList'
 import { Spinner } from '~/components/common/Spinner'
@@ -19,6 +20,16 @@ import { isEmailEnabled, isSignupEnabled, isSoloMode, loadOAuthProviders } from 
 import { isPasskeyCeremonyCancelled } from '~/lib/webauthn'
 import { errorText, pageCard } from '~/styles/shared.css'
 import * as styles from './LoginPage.css'
+
+/** How long the page waits for the provider list before it offers the password form. */
+export const PROVIDER_WAIT_MS = 4_000
+
+/** The answers of the Hub to a refused provider sign-in, by the value of `denied`. */
+const DENIED_MESSAGES = new Map([
+  ['1', 'This account does not have access. Ask the administrator to add your email.'],
+  ['email', 'The sign-in provider did not confirm an email address for this account.'],
+  ['linked', 'Your email is already linked to another account of this provider. Ask the administrator for help.'],
+])
 
 export const LoginPage: Component = () => {
   const auth = useAuth()
@@ -46,10 +57,45 @@ export const LoginPage: Component = () => {
   // The last passkey prompt ended without a passkey: the user dismissed it, or the
   // browser had none to offer. A browser does not say which, so the text below fits both.
   const [passkeyPromptDismissed, setPasskeyPromptDismissed] = createSignal(false)
-  const [oauthProviders, setOAuthProviders] = createSignal<OAuthProviderInfo[]>([])
+  // Undefined until the Hub answers. The page then knows whether a provider
+  // button leads and the password form waits behind "Use a Password".
+  const [oauthProviders, setOAuthProviders] = createSignal<OAuthProviderInfo[]>()
+  const hasProviders = () => (oauthProviders()?.length ?? 0) > 0
+  // The Hub took too long. The form then leads, and buttons that arrive late go to the end of the
+  // page, where they push nothing.
+  const [gaveUpWaiting, setGaveUpWaiting] = createSignal(false)
+  const waiting = () => oauthProviders() === undefined && !gaveUpWaiting()
+  const providersLead = () => hasProviders() && !gaveUpWaiting()
+  const [passwordOpen, setPasswordOpen] = createSignal(false)
+  const formShown = () => !waiting() && (!providersLead() || passwordOpen())
+  const denied = () => DENIED_MESSAGES.get(stringParam(searchParams.denied) ?? '')
   const captcha = createCaptchaForm()
   let usernameRef!: HTMLInputElement
   let passwordRef!: HTMLInputElement
+
+  // Focus the first empty input field (username if both empty).
+  const focusForm = () => {
+    if (!usernameRef.value)
+      usernameRef.focus()
+    else if (!passwordRef.value)
+      passwordRef.focus()
+  }
+
+  const togglePasswordForm = () => {
+    setPasswordOpen(open => !open)
+    if (passwordOpen())
+      focusForm()
+  }
+
+  onMount(() => {
+    const timer = setTimeout(() => {
+      if (!waiting())
+        return
+      setGaveUpWaiting(true)
+      focusForm()
+    }, PROVIDER_WAIT_MS)
+    onCleanup(() => clearTimeout(timer))
+  })
 
   // Two guards above this page answer hubs with no login to offer. A local IPC
   // solo connection needs no credential, so `SignedOutOnly` sends it to the
@@ -86,15 +132,13 @@ export const LoginPage: Component = () => {
     // The solo rule is NOT here. `SignedOutOnly` carries it for all five
     // credential pages, so this page no longer keeps a copy that reached one.
     //
-    // Focus the first empty input field (username if both empty).
-    if (!usernameRef.value) {
-      usernameRef.focus()
-    }
-    else if (!passwordRef.value) {
-      passwordRef.focus()
-    }
-
-    void loadOAuthProviders().then(setOAuthProviders)
+    // The providers come first: they decide whether the form shows at all, and
+    // a hidden field takes no focus.
+    void loadOAuthProviders().then((providers) => {
+      setOAuthProviders(providers)
+      if (formShown() && !gaveUpWaiting())
+        focusForm()
+    })
   })
 
   const canSubmit = () => {
@@ -162,19 +206,46 @@ export const LoginPage: Component = () => {
   const captchaAction = methodSelection.captchaAction
 
   return (
-    <div class={styles.container}>
+    <div class={styles.loginContainer}>
       <div class={pageCard}>
         <h1>LeapMux</h1>
         <DesktopResetRecovery class={styles.resetRecovery} />
-        <Show when={oauthProviders().length > 0}>
-          <OAuthProviderList
-            providers={oauthProviders()}
-            verb="Sign In with"
-            dividerText="or"
-            buildUrl={oauthLoginUrl}
+        {/* The slot is there before the answer, so a button that arrives moves nothing. */}
+        <Show when={waiting() || providersLead()}>
+          <div class={styles.providerSlot}>
+            <Show when={waiting()}>
+              <div role="status" class={`skeleton ${styles.providerSkeleton}`} aria-label="Loading" />
+            </Show>
+            <OAuthProviderList
+              providers={oauthProviders() ?? []}
+              verb="Sign In with"
+              buildUrl={oauthLoginUrl}
+            />
+          </div>
+        </Show>
+        <Show when={denied() || providersLead()}>
+          <div class={styles.deniedSlot}>
+            {denied()}
+          </div>
+        </Show>
+        <Show when={providersLead()}>
+          <CollapsibleToggle
+            expanded={passwordOpen()}
+            onToggle={togglePasswordForm}
+            moreLabel="Use a Password"
+            lessLabel="Use a Password"
+            controls="login-password-form"
           />
         </Show>
-        <form class="vstack gap-4" onSubmit={handleSubmit}>
+        {/* Hidden rather than unmounted, so an autofilled value survives. */}
+        <form
+          id="login-password-form"
+          class={`vstack gap-4 ${styles.passwordForm}`}
+          style={{ display: formShown()
+            ? undefined
+            : 'none' }}
+          onSubmit={handleSubmit}
+        >
           <AuthMethodPillGroup
             label="Sign-in method"
             selection={methodSelection}
@@ -220,19 +291,6 @@ export const LoginPage: Component = () => {
             </label>
           </Show>
           <CaptchaSection action={captchaAction()} captcha={captcha} />
-          <Show when={auth.error()}>
-            <div class={errorText}>{auth.error()}</div>
-          </Show>
-          <Show when={effectiveMethod() === 'passkey' && passkeyPromptDismissed()}>
-            <p class={styles.passkeyHint} role="status">
-              You did not choose a passkey. If your browser did not offer yours, sign in
-              another way, and add a passkey in Preferences → Account.
-              {' '}
-              {isEmailEnabled()
-                ? 'If you have no other way, click “Can\'t sign in?”.'
-                : 'If you have no other way, ask an administrator to reset your password.'}
-            </p>
-          </Show>
           <div class={actionsFooter}>
             <button
               type="submit"
@@ -255,10 +313,35 @@ export const LoginPage: Component = () => {
             </div>
           </Show>
         </form>
-        <Show when={isSignupEnabled()}>
+        <Show when={isSignupEnabled() && !waiting()}>
           <div class={styles.authFooter}>
             <A href="/signup">Sign Up</A>
           </div>
+        </Show>
+        <Show when={gaveUpWaiting() && hasProviders()}>
+          <div class={styles.lateProviders}>
+            <OAuthProviderList
+              providers={oauthProviders() ?? []}
+              verb="Sign In with"
+              buildUrl={oauthLoginUrl}
+            />
+          </div>
+        </Show>
+        {/* Last on the page: a message that comes and goes here moves no button and no link. */}
+        <Show when={formShown()}>
+          <Show when={auth.error()}>
+            <div class={`${errorText} ${styles.message}`} role="alert">{auth.error()}</div>
+          </Show>
+          <Show when={effectiveMethod() === 'passkey' && passkeyPromptDismissed()}>
+            <p class={`${styles.passkeyHint} ${styles.message}`} role="status">
+              You did not choose a passkey. If your browser did not offer yours, sign in
+              another way, and add a passkey in Preferences → Account.
+              {' '}
+              {isEmailEnabled()
+                ? 'If you have no other way, click “Can\'t sign in?”.'
+                : 'If you have no other way, ask an administrator to reset your password.'}
+            </p>
+          </Show>
         </Show>
       </div>
     </div>

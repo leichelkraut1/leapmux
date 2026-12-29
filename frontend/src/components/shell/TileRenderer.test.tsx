@@ -16,6 +16,7 @@ import { DragDropProvider } from '@thisbeyond/solid-dnd'
 import { batch, createEffect, createRoot, createSignal, For, mergeProps, Show } from 'solid-js'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { workspaceBootstrapTimeoutMs } from '~/api/transport'
+import { workerFile } from '~/api/workerRpc'
 import { artifactGroupAddress } from '~/components/artifacts/artifactGroupData'
 import { onArtifactHistoryChange } from '~/components/artifacts/artifactHistory'
 import { createAgentComposerActionStateStore } from '~/components/chat/agentComposerActionState'
@@ -387,6 +388,7 @@ function fakeLauncher(drafts: DraftTabStore) {
 }
 
 interface RenderRendererOptions {
+  guest?: boolean
   account?: () => { userId: string, signal: AbortSignal }
   launcher?: Launcher
   onOpenArtifact?: NonNullable<Parameters<typeof createTileRenderer>[0]['onOpenArtifact']>
@@ -479,6 +481,7 @@ function renderRenderer(s: RendererSetup, focusedTileId: string, options: Render
       recovery: createAgentInputRecoveryOperations({ view: s.view, store: queues, workerName }),
     })
     const r = createTileRenderer({
+      guest: options.guest ?? false,
       storageAccount: options.storageAccount ?? (() => storageAccountId()),
       agentComposerActionStates: options.agentComposerActionStates ?? createAgentComposerActionStateStore(),
       // Same factory production uses, so the test exercises the real
@@ -4559,6 +4562,32 @@ describe('timeline, read position, and focus handlers (U12)', () => {
       seq: 9n,
       readAtMs: Date.parse(iso),
     })
+  })
+
+  it('sends no request that a Worker refuses to a guest', async () => {
+    const stat = vi.spyOn(workerFile, 'statFile')
+    const read = vi.spyOn(workerFile, 'readFile')
+    const s = createSetup()
+    const tileId = s.layoutStore.focusedTileId()!
+    s.addAgent('a-guest', tileId, 'Shared chat', 'worker-1')
+    renderRenderer(s, tileId, { guest: true, withComposer: true })
+    const chat = chatViewState.props!
+
+    await chat.timeline!.readPosition.advance(7n)
+    expect(advanceAgentReadPosition).not.toHaveBeenCalled()
+    // The reader still sees the messages as read.
+    expect(await chat.timeline!.readPosition.get()).toMatchObject({ seq: 7n })
+
+    await expect(chat.messageContext!.fileImage('/work/a.png')).rejects.toThrow('Files are not available in a shared chat.')
+    expect(await chat.messageContext!.fileImageSize('/work/a.png')).toBeUndefined()
+    expect(stat).not.toHaveBeenCalled()
+    expect(read).not.toHaveBeenCalled()
+
+    // An absent Worker keeps the chat from asking for artifacts.
+    expect(chat.artifactWorkerId).toBeUndefined()
+    expect(editorPanelState.props!.guest).toBe(true)
+    expect(editorPanelState.props!.onSettingChange).toBeUndefined()
+    expect(editorPanelState.props!.onRecoverInputProcess).toBeUndefined()
   })
 
   it('seeds readPosition from AgentStateLevel without GetAgentReadPosition and advances reactively without remounting or moving backward', async () => {

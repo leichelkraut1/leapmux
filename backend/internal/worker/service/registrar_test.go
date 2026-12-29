@@ -325,7 +325,7 @@ func TestWithAccessCheck(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			reached := false
-			handler := withAccessCheck(svc, scope, guardOwnerOnly,
+			handler := withAccessCheck(svc, "probe", scope, guardOwnerOnly,
 				func(context.Context, channel.Caller, *leapmuxv1.InnerRpcRequest, channel.ResponseWriter) {
 					reached = true
 				})

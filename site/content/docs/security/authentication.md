@@ -14,7 +14,7 @@ Did somebody steal a device? Go to [End Access](/docs/security/end-access/).
 | How LeapMux runs | Who has access |
 | --- | --- |
 | Solo mode | One account with the name `solo`. Programs of your operating system account need no sign-in. A web browser needs the password. See [Solo mode](/docs/security/trust-model/#solo-mode). |
-| A Hub for several people | Everybody who has an account. |
+| A Hub for several people | Everybody who has an account. A [guest](/docs/self-hosting/people-and-sharing/) sees only the chats that an administrator shares. |
 
 On a new Hub, the first visitor creates the first account, and this account is the administrator. So [create the administrator](/docs/self-hosting/recover/#create-the-first-administrator) before other people can reach the Hub. After that, sign-up is closed. An administrator [creates each account](/docs/self-hosting/admin-cli/#create-an-account), or opens sign-up for everybody.
 

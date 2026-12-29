@@ -34,6 +34,11 @@ type AuthURLOptions struct {
 	// back reliably enough to check, and why the hub therefore reads none of
 	// it.
 	ForceReauthentication bool
+
+	// SelectAccount asks the provider to show its account chooser. Without it,
+	// a person whose one signed-in account was refused goes straight back with
+	// the same account. ForceReauthentication takes precedence.
+	SelectAccount bool
 }
 
 // ExchangeOptions carries optional callback transport data to Provider.Exchange.

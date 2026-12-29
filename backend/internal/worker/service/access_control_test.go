@@ -1423,7 +1423,7 @@ func TestRegisteredByConcurrentSetAndGate(t *testing.T) {
 	})
 
 	// Handlers left over from a previous connection, still gating.
-	gate := withAccessCheck(svc, leapmuxv1.Scope_SCOPE_FILE_READ, guardOwnerOnly,
+	gate := withAccessCheck(svc, "probe", leapmuxv1.Scope_SCOPE_FILE_READ, guardOwnerOnly,
 		func(context.Context, channel.Caller, *leapmuxv1.InnerRpcRequest, channel.ResponseWriter) {})
 	for range 4 {
 		wg.Go(func() {
@@ -1492,7 +1492,7 @@ func TestOwnerGateRefusesEmptyIdentities(t *testing.T) {
 			svc := &Service{}
 			svc.SetRegisteredBy(useridFromTest(tc.registeredBy))
 			reached := false
-			gate := withAccessCheck(svc, leapmuxv1.Scope_SCOPE_FILE_READ, guardOwnerOnly,
+			gate := withAccessCheck(svc, "probe", leapmuxv1.Scope_SCOPE_FILE_READ, guardOwnerOnly,
 				func(context.Context, channel.Caller, *leapmuxv1.InnerRpcRequest, channel.ResponseWriter) {
 					reached = true
 				})

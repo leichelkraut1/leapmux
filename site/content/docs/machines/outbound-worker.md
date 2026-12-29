@@ -19,7 +19,7 @@ flowchart LR
   Machine -->|"HTTPS"| Hub
 ```
 
-Both sides connect to the Hub, and the Hub passes the encrypted traffic between them. The machine belongs to the LeapMux account that adds it. No other user can use it, not even an administrator, so each person adds their own machines.
+Both sides connect to the Hub, and the Hub passes the encrypted traffic between them. The machine belongs to the LeapMux account that adds it. No other user can use it, not even an administrator, except through a [chat that its owner shares](/docs/self-hosting/people-and-sharing/). So each person adds their own machines.
 
 ## Before you start
 

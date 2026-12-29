@@ -35,7 +35,7 @@ Do not copy `hub.db` with `cp` while the Hub runs. [SQLite can still have change
 
 - **PostgreSQL or MySQL:** Use the tool of the database, such as `pg_dump` or `mysqldump`, and copy `encryption.key` at the same time.
 - **Another data directory or `encryption_key_path`:** Use the paths of your config file. `leapmux recover db path --config <file>` prints the path of the SQLite database.
-- **The config file:** Copy `~/.config/leapmux/hub/hub.yaml` too, if you have one.
+- **The config file:** Copy `~/.config/leapmux/hub/hub.yaml` and `~/.config/leapmux/hub/.env` too, if you have them.
 - **`leapmux up` and the mode `dev`:** The files are in `~/.local/share/leapmux/solo/hub/` and `~/.local/share/leapmux/dev/hub/`.
 
 ## Back up a Worker

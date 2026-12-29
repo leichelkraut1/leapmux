@@ -32,6 +32,7 @@ type Store interface {
 	WorkspaceSectionItems() WorkspaceSectionItemStore
 	OAuthProviders() OAuthProviderStore
 	OAuthUserLinks() OAuthUserLinkStore
+	ChatShares() ChatShareStore
 	PasskeyCredentials() PasskeyCredentialStore
 	Settings() SettingsStore
 	AltchaSalts() AltchaSaltsStore
@@ -902,6 +903,9 @@ type OAuthProviderStore interface {
 	ListByIDPrefix(ctx context.Context, idPrefix string) ([]OAuthProviderSummary, error)
 	UpdateEnabled(ctx context.Context, p UpdateOAuthProviderEnabledParams) error
 	UpdateClientSecret(ctx context.Context, p UpdateOAuthProviderClientSecretParams) error
+	// UpdateClient replaces the client ID and client secret in place.
+	// Recreating the row instead would cascade away every sign-in link.
+	UpdateClient(ctx context.Context, p UpdateOAuthProviderClientParams) error
 	Delete(ctx context.Context, id string) error
 }
 
@@ -911,6 +915,10 @@ type OAuthUserLinkStore interface {
 	ListByUser(ctx context.Context, userID userid.UserID) ([]OAuthUserLink, error)
 	Delete(ctx context.Context, p DeleteOAuthUserLinkParams) error
 	DeleteByProvider(ctx context.Context, providerID string) error
+	// DeleteByUser detaches every provider from one user. Removing an account
+	// must call it: Users().Delete is a soft delete, so no cascade fires, and a
+	// link left behind blocks the same identity from signing in again.
+	DeleteByUser(ctx context.Context, userID userid.UserID) error
 	// CountUsersOrphanedByProvider counts the live accounts whose only
 	// login method is a link to this provider: no password set, and no
 	// link to any other provider. Removing the provider row cascades every

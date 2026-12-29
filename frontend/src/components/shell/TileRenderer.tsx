@@ -70,6 +70,7 @@ import { AgentStartupPromptDialog } from '~/components/chat/AgentStartupPromptDi
 import { ChatImageViewer } from '~/components/chat/ChatImageViewer'
 import { ChatView } from '~/components/chat/ChatView'
 import { controlAcceptsComposerText, savedControlCurrentPage } from '~/components/chat/controls/controlResponseState'
+import { FileImageRefusedError } from '~/components/chat/fileImageResolver'
 import { createMarkdownLocalLinkContext, MarkdownLocalLinkProvider } from '~/components/chat/markdownLocalLinks'
 import { createMessageContextResolver } from '~/components/chat/messageContextResolver'
 import { pluginFor } from '~/components/chat/providers/registry'
@@ -155,6 +156,11 @@ function isSyntheticOfflineDocumentUrl(rawUrl: string): boolean {
  * keep the implementation working against familiar names.
  */
 interface TileRendererOpts {
+  /**
+   * Render for a person that has only shared chats. The Worker refuses such a person's file,
+   * settings, artifact, schedule, recovery and read-position requests, so none is offered or sent.
+   */
+  guest?: boolean
   storageAccount: Accessor<StorageAccount | null>
   agentComposerActionStates: AgentComposerActionStateStore
   /** Reactive shell stores; stable for the renderer's lifetime. */
@@ -1198,8 +1204,12 @@ export function createTileRenderer(opts: TileRendererOpts) {
           throw new Error('The message is too large to fetch')
         return response.messages.find(msg => msg.seq === seq)
       },
-      fetchFileImage: (path, signal) => readWorkerImage(workerId, path, view.getAgentTab(agentId)?.workingDir, signal),
-      fetchFileImageSize: (path, signal) => readWorkerImageSize(workerId, path, view.getAgentTab(agentId)?.workingDir, signal),
+      fetchFileImage: (path, signal) => opts.guest
+        ? Promise.reject(new FileImageRefusedError('Files are not available in a shared chat.'))
+        : readWorkerImage(workerId, path, view.getAgentTab(agentId)?.workingDir, signal),
+      fetchFileImageSize: (path, signal) => opts.guest
+        ? Promise.resolve(undefined)
+        : readWorkerImageSize(workerId, path, view.getAgentTab(agentId)?.workingDir, signal),
       subscribe: observer => chatStore.subscribeMessages(agentId, observer),
       subscribeWindowChanges: observer => chatStore.subscribeWindowChanges(agentId, observer),
       retainContentVersion: id => chatStore.retainMessageContentVersion(agentId, id),
@@ -1896,6 +1906,7 @@ export function createTileRenderer(opts: TileRendererOpts) {
                 get agentWorking() { return agentThinking(agentId) },
                 get progress() { return agentSessionStore.getProgress(agentId) },
                 get agentStatus() { return agent()?.agentStatus },
+                get workerOffline() { return !workerOnline.isOnline(agent()?.workerId ?? '') },
                 get restartAction() {
                   const tab = agent()
                   return tab && opts.tab.tabItemOps?.restartAction?.(tab)
@@ -2021,6 +2032,8 @@ export function createTileRenderer(opts: TileRendererOpts) {
               const readPositionAdvance = async (seq: bigint) => {
                 if (seq > highestReadSeq)
                   highestReadSeq = seq
+                if (opts.guest)
+                  return
                 await workerAgent.advanceAgentReadPosition(requireWorkerId(readPositionWorkerId), { agentId, seq })
               }
               const timelineReadPosition = createMemo(() => ({
@@ -2064,7 +2077,9 @@ export function createTileRenderer(opts: TileRendererOpts) {
                     <MarkdownLocalLinkProvider value={agentLocalLinkContext}>
                       <ChatView
                         agentId={agentId}
-                        artifactWorkerId={agent()?.workerId}
+                        artifactWorkerId={opts.guest
+                          ? undefined
+                          : agent()?.workerId}
                         artifactWorkspaceId={agent()?.workspaceId}
                         artifactWorkspaceArchived={workspaceArchived()}
                         onOpenArtifact={(address, mode) => {
@@ -2140,7 +2155,7 @@ export function createTileRenderer(opts: TileRendererOpts) {
                           }
                           revealTab(existing)
                         }}
-                        onSavePickCrop={workspaceArchived()
+                        onSavePickCrop={workspaceArchived() || opts.guest
                           ? undefined
                           : savePickCrop}
                         selectionDestination={selectionDestination()}
@@ -2863,6 +2878,12 @@ export function createTileRenderer(opts: TileRendererOpts) {
           inputQueueRevealTime={inputId => agentInputQueueStore.revealTime(agentId(), inputId)}
           actionStateStore={opts.agentComposerActionStates}
           {...editorOptionalProps()}
+          {...(opts.guest
+            ? { guest: true }
+            : {
+                onSettingChange: withActive(change => agentOps.handleAgentSettingChange(agentId(), change)),
+                onRecoverInputProcess: withActive(recovery => requestInputRecovery(agentId(), recovery)),
+              })}
           queueClientId={opts.queueClientId()}
           tabTitle={agentTabTitle}
           repoGitStore={repoGitStore}
@@ -2878,14 +2899,12 @@ export function createTileRenderer(opts: TileRendererOpts) {
           onSteerQueueItem={withReaderInput(queueOps.steerQueueItem)}
           onPreemptQueueItem={withReaderInput(queueOps.preemptQueueItem)}
           onSetQueuePaused={withActive(queueOps.setQueuePaused)}
-          onRecoverInputProcess={withActive(recovery => requestInputRecovery(agentId(), recovery))}
           dropFilesRef={(fn) => { dropFilesRef.set(fn) }}
           onFileDropModeChange={setFileDropMode}
           focusRef={(fn) => { focusEditorRef.set(fn) }}
           onControlAnswer={withReaderInput(agentOps.handleControlAnswer)}
           onControlAnswerGroup={withReaderInput(agentOps.handleControlAnswerGroup)}
           onQuestionsOpenChange={withActive(open => controlStore.setQuestionsOpen(agentId(), open))}
-          onSettingChange={withActive(change => agentOps.handleAgentSettingChange(agentId(), change))}
           onInterrupt={withActive(() => agentOps.handleInterrupt(agentId()))}
           onRetryTurn={withReaderInput((turnId: string, model: string) => agentOps.handleRetryTurn(agentId(), turnId, model))}
           onDismissPromptSuggestion={withActive(() => chatStore.clearPromptSuggestion(agentId()))}

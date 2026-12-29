@@ -31,7 +31,7 @@ import (
 type methodGate int
 
 const (
-	guardOwnerOnly methodGate = iota // only the worker's registrant may call
+	guardOwnerOnly methodGate = iota // only the worker's registrant may call, or a guest inside guestRules
 	gateNone                         // liveness probe that does no work, ungated by design
 )
 
@@ -145,7 +145,7 @@ func (r registrar) register(procedure string, gate methodGate, mode dispatchMode
 	r.d.Handle(procedure, channel.Registration{
 		Tracked:   mode == dispatchTracked,
 		Streaming: decl.streaming,
-	}, withAccessCheck(r.svc, decl.scope, gate, handler))
+	}, withAccessCheck(r.svc, procedure, decl.scope, gate, handler))
 }
 
 // accessRefusal is the access check of a worker method that requires scope and
@@ -176,12 +176,17 @@ func accessRefusal(svc *Service, caller channel.Caller, scope leapmuxv1.Scope, g
 	return nil
 }
 
-// withAccessCheck wraps a handler with accessRefusal. A refused call never
-// reaches the handler, and the dispatcher answers the refusal in the reply
-// shape the method declares.
-func withAccessCheck(svc *Service, scope leapmuxv1.Scope, gate methodGate, handler channel.HandlerFunc) channel.HandlerFunc {
+// withAccessCheck wraps a handler with accessRefusal, except that a caller who holds
+// the scope and is not the Worker's owner answers to guestRefusal instead of the
+// owner refusal. A refused call never reaches the handler, and the dispatcher
+// answers the refusal in the reply shape the method declares.
+func withAccessCheck(svc *Service, procedure string, scope leapmuxv1.Scope, gate methodGate, handler channel.HandlerFunc) channel.HandlerFunc {
 	return func(ctx context.Context, caller channel.Caller, req *leapmuxv1.InnerRpcRequest, sender channel.ResponseWriter) {
-		if refusal := accessRefusal(svc, caller, scope, gate); refusal != nil {
+		refusal := accessRefusal(svc, caller, scope, gate)
+		if gate == guardOwnerOnly && caller.Allows(scope) && !callerIsWorkerOwner(svc, caller.UserID) {
+			refusal = guestRefusal(ctx, svc, caller, procedure, req.GetPayload())
+		}
+		if refusal != nil {
 			_ = sender.SendError(refusal.Code, refusal.Message)
 			return
 		}

@@ -413,6 +413,7 @@ export const emptyChat = style({
   justifyContent: 'center',
   flex: 1,
   color: 'var(--faint-foreground)',
+  textAlign: 'center',
 })
 
 export const infoTrigger = style([

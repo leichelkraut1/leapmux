@@ -194,6 +194,8 @@ describe('ElevateForm oauth round-trip warning', () => {
 
     expect(screen.getByTestId('elevate-oauth-github-1').getAttribute('href'))
       .toBe(`/auth/idp/github-1/reauth?redirect=${encodeURIComponent('/?prefs=account')}`)
+    // Without it the router opens the address inside the app, which has no such page.
+    expect(screen.getByTestId('elevate-oauth-github-1')).toHaveAttribute('rel', 'external')
   })
 })
 

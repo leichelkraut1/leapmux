@@ -81,6 +81,15 @@ func (s *oauthUserLinkStore) DeleteByProvider(ctx context.Context, providerID st
 	return mapErr(s.conn.q.DeleteOAuthUserLinksByProvider(ctx, providerID))
 }
 
+func (s *oauthUserLinkStore) DeleteByUser(ctx context.Context, userID userid.UserID) error {
+	owner, ok := userid.OwnerFilter(userID)
+	if !ok {
+		// A revocation must never report success for a user it did not address.
+		return store.ErrInvalidArgument
+	}
+	return mapErr(s.conn.q.DeleteOAuthUserLinksByUser(ctx, owner))
+}
+
 func (s *oauthUserLinkStore) CountUsersOrphanedByProvider(ctx context.Context, providerID string) (int64, error) {
 	n, err := s.conn.q.CountUsersOrphanedByProvider(ctx, providerID)
 	if err != nil {

@@ -34,6 +34,13 @@ import (
 const (
 	oauthStateExpiry         = 5 * time.Minute
 	pendingOAuthSignupExpiry = 5 * time.Minute
+
+	// The sign-in page with the message for a refused person: the identity has
+	// no account here, the provider confirmed no email address, or the account
+	// of that address is linked to another identity of the same provider.
+	idpSignInDeniedPath     = "/login?denied=1"
+	idpSignInNoEmailPath    = "/login?denied=email"
+	idpSignInLinkedElsePath = "/login?denied=linked"
 )
 
 // IdPHandler serves the INBOUND direction of OAuth: the hub is a client of an
@@ -209,13 +216,13 @@ func (h *IdPHandler) handleIdP(w http.ResponseWriter, r *http.Request) {
 
 // loadEnabledProvider fetches the provider from DB, checks that it is
 // enabled, and
-// builds the cached Provider instance. Returns the provider, its trust_email
-// setting, and whether the load succeeded. Writes an HTTP error on failure.
+// builds the cached Provider instance. Returns the provider, its row, and
+// whether the load succeeded. Writes an HTTP error on failure.
 //
 // It reads the row on EVERY call: the provider cache holds the built client,
 // not the row. A caller that needs the provider twice in one request passes
 // the instance along instead of calling this again.
-func (h *IdPHandler) loadEnabledProvider(w http.ResponseWriter, ctx context.Context, providerID string) (huboauth.Provider, bool, bool) {
+func (h *IdPHandler) loadEnabledProvider(w http.ResponseWriter, ctx context.Context, providerID string) (huboauth.Provider, *store.OAuthProvider, bool) {
 	// Before the row read, never after. See buildProvider.
 	tok := h.beginProviderLoad(providerID)
 	dbProvider, err := h.store.OAuthProviders().GetByID(ctx, providerID)
@@ -225,27 +232,27 @@ func (h *IdPHandler) loadEnabledProvider(w http.ResponseWriter, ctx context.Cont
 		} else {
 			writeInternalError(w, "identity provider lookup failed", err)
 		}
-		return nil, false, false
+		return nil, nil, false
 	}
 	if !dbProvider.Enabled {
 		http.Error(w, "provider disabled", http.StatusForbidden)
-		return nil, false, false
+		return nil, nil, false
 	}
 	provider, err := h.buildProvider(ctx, dbProvider, tok)
 	if err != nil {
 		slog.Error("oauth: build provider", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
-		return nil, false, false
+		return nil, nil, false
 	}
-	return provider, dbProvider.TrustEmail, true
+	return provider, dbProvider, true
 }
 
 func (h *IdPHandler) handleLogin(w http.ResponseWriter, r *http.Request, providerID string) {
-	provider, _, ok := h.loadEnabledProvider(w, r.Context(), providerID)
+	provider, row, ok := h.loadEnabledProvider(w, r.Context(), providerID)
 	if !ok {
 		return
 	}
-	h.beginOAuthFlow(w, r, providerID, provider, OAuthStatePurposeLogin, "")
+	h.beginOAuthFlow(w, r, row, provider, OAuthStatePurposeLogin, "")
 }
 
 // handleReauth starts an OAuth RE-AUTHENTICATION: the caller is already
@@ -318,14 +325,14 @@ func (h *IdPHandler) handleReauth(w http.ResponseWriter, r *http.Request, provid
 	// the provider cache -- the cache holds the built client, not the row --
 	// so calling it twice was a second read, and the two reads were not one
 	// snapshot either.
-	provider, _, ok := h.loadEnabledProvider(w, ctx, providerID)
+	provider, providerRow, ok := h.loadEnabledProvider(w, ctx, providerID)
 	if !ok {
 		return
 	}
 	if !h.providerMayElevateAccount(w, ctx, row) {
 		return
 	}
-	h.beginOAuthFlow(w, r, providerID, provider, OAuthStatePurposeReauth, user.Credential.SessionID())
+	h.beginOAuthFlow(w, r, providerRow, provider, OAuthStatePurposeReauth, user.Credential.SessionID())
 }
 
 // providerMayElevateAccount answers the question both re-authentication legs
@@ -390,7 +397,7 @@ func (h *IdPHandler) providerMayElevateAccount(w http.ResponseWriter, ctx contex
 // the browser leaves the app, and loadEnabledProvider reads the
 // oauth_providers row on every call -- so a load here as well made that leg
 // read the row twice, off two different snapshots.
-func (h *IdPHandler) beginOAuthFlow(w http.ResponseWriter, r *http.Request, providerID string, provider huboauth.Provider, purpose OAuthStatePurpose, sessionID string) {
+func (h *IdPHandler) beginOAuthFlow(w http.ResponseWriter, r *http.Request, row *store.OAuthProvider, provider huboauth.Provider, purpose OAuthStatePurpose, sessionID string) {
 	ctx := r.Context()
 
 	verifier := oauth2.GenerateVerifier()
@@ -414,7 +421,7 @@ func (h *IdPHandler) beginOAuthFlow(w http.ResponseWriter, r *http.Request, prov
 
 	if err := h.states.Create(CreateOAuthStateParams{
 		State:        state,
-		ProviderID:   providerID,
+		ProviderID:   row.ID,
 		PkceVerifier: verifier,
 		NonceHash:    hashBrowserSecret(nonce),
 		RedirectURI:  redirectURI,
@@ -448,8 +455,15 @@ func (h *IdPHandler) beginOAuthFlow(w http.ResponseWriter, r *http.Request, prov
 		// nothing.
 		ForceReauthentication: purpose == OAuthStatePurposeReauth ||
 			purpose == OAuthStatePurposeConsentLogin,
+		SelectAccount: purpose == OAuthStatePurposeLogin && isGoogleProvider(row),
 	})
 	http.Redirect(w, r, authURL, http.StatusFound)
+}
+
+// isGoogleProvider reads the stored row, because the id that .env configured is
+// gone when the Hub starts without that file.
+func isGoogleProvider(row *store.OAuthProvider) bool {
+	return row.ID == huboauth.GoogleProviderID || row.IssuerURL == huboauth.Presets["google"].IssuerURL
 }
 
 const maxOAuthCallbackFormBytes = 64 << 10
@@ -580,7 +594,7 @@ func (h *IdPHandler) handleCallback(w http.ResponseWriter, r *http.Request, prov
 		return
 	}
 
-	provider, trustEmail, ok := h.loadEnabledProvider(w, ctx, providerID)
+	provider, row, ok := h.loadEnabledProvider(w, ctx, providerID)
 	if !ok {
 		return
 	}
@@ -643,8 +657,9 @@ func (h *IdPHandler) handleCallback(w http.ResponseWriter, r *http.Request, prov
 	// it is the only path they have. The refusal even blamed the `email`
 	// scope, which the operator already granted.
 	if claims.Email == "" {
-		slog.Error("oauth: provider did not return an email", "provider_id", providerID)
-		http.Error(w, "OAuth provider did not return an email address; ensure the 'email' scope is granted", http.StatusBadRequest)
+		slog.Warn("oauth: provider returned no verified email; check the 'email' scope if this happens to everyone",
+			"provider_id", providerID)
+		redirectRefusedSignIn(w, r, idpSignInNoEmailPath, oauthState.RedirectURI)
 		return
 	}
 	if emailErr := validate.ValidateEmail(claims.Email); emailErr != nil {
@@ -672,7 +687,7 @@ func (h *IdPHandler) handleCallback(w http.ResponseWriter, r *http.Request, prov
 
 	// Auto-link by verified email: if the OAuth provider is trusted, look for
 	// an existing user with the same verified email and link automatically.
-	if trustEmail {
+	if row.TrustEmail {
 		existingUser, emailErr := h.store.Users().GetByEmail(ctx, claims.Email)
 		// Distinguish "no such user" (fall through to signup) from a transient
 		// store failure: on such a failure, GetByEmail must NOT be read as
@@ -694,7 +709,7 @@ func (h *IdPHandler) handleCallback(w http.ResponseWriter, r *http.Request, prov
 
 	// New user — store pending signup for username selection.
 	if !settings.SignupEnabledEffective(h.set.Snapshot(r.Context()), h.cfg.DevMode) {
-		http.Error(w, "sign-up is disabled; no existing account linked to this identity", http.StatusForbidden)
+		redirectRefusedSignIn(w, r, idpSignInDeniedPath, oauthState.RedirectURI)
 		return
 	}
 
@@ -891,6 +906,15 @@ func (h *IdPHandler) createOAuthLoginSession(
 	return session, nil
 }
 
+// redirectRefusedSignIn sends a refused person to the sign-in page. It keeps
+// the destination, so a retry with the right account still arrives there.
+func redirectRefusedSignIn(w http.ResponseWriter, r *http.Request, path, redirectURI string) {
+	if redirectURI != "" {
+		path += "&redirect=" + url.QueryEscape(redirectURI)
+	}
+	http.Redirect(w, r, path, http.StatusFound)
+}
+
 // loginOAuthUser creates a session and redirects the user.
 // Both the existing-link and auto-link-by-email paths call it.
 func (h *IdPHandler) loginOAuthUser(
@@ -914,6 +938,13 @@ func (h *IdPHandler) loginOAuthUser(
 			Lifetime:  settings.SessionDuration(h.set.Snapshot(ctx)),
 			UserAgent: r.UserAgent(),
 		})
+	// An account holds one identity of each provider, and it already has another.
+	if autoLinkEmail != "" && errors.Is(sessionErr, store.ErrConflict) {
+		slog.Warn("oauth: refused a second identity for a linked account",
+			"user_id", userID, "provider_id", providerID)
+		redirectRefusedSignIn(w, r, idpSignInLinkedElsePath, redirectURI)
+		return
+	}
 	if sessionErr != nil {
 		slog.Error("oauth: create session", "error", sessionErr)
 		http.Error(w, "internal error", http.StatusInternalServerError)

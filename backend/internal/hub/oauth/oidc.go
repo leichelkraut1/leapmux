@@ -172,6 +172,8 @@ func (p *OIDCProvider) AuthURL(state, codeVerifier string, opts AuthURLOptions) 
 			oauth2.SetAuthURLParam("prompt", "login"),
 			oauth2.SetAuthURLParam("max_age", strconv.Itoa(int(ReauthMaxAge.Seconds()))),
 		)
+	} else if opts.SelectAccount {
+		codeOpts = append(codeOpts, oauth2.SetAuthURLParam("prompt", "select_account"))
 	}
 	return p.oauth2Config.AuthCodeURL(state, codeOpts...)
 }

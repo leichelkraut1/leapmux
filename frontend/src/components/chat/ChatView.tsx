@@ -203,6 +203,8 @@ export interface AgentLifecycleProps {
    * interactive during STARTING so the user can type ahead.
    */
   agentStatus?: AgentStatus | undefined
+  /** This client lost the Worker, so an empty transcript can still have a history. */
+  workerOffline?: boolean
   /** Error text from the backend's AgentStatusChange.startup_error. */
   restartAction?: AgentRestartAction | undefined
   startupError?: string | undefined
@@ -1722,6 +1724,9 @@ export const ChatView: Component<ChatViewProps> = (props) => {
                       onOpenStartupPrompt={props.agentLifecycle?.onOpenStartupPrompt}
                       containerClass={styles.emptyChat}
                     />
+                  </Match>
+                  <Match when={props.agentLifecycle?.workerOffline}>
+                    <div class={styles.emptyChat}>The PC of this chat is offline. Its messages show when it is back.</div>
                   </Match>
                 </Switch>
               )}

@@ -121,6 +121,8 @@ export interface UseWorkerPrivateStreamsOpts {
   controlStore?: ControlStoreLike
   /** Optional custom `worker-meta` SyncEngine registry (defaults to shared `workerMetaSync`). */
   metaSync?: WorkerMetaSyncRegistry
+  /** Whether a restarted Worker's system information is read again. Defaults to true; a guest cannot read it. */
+  refreshWorkerInfo?: boolean
   /** Online Workers with `sshHostsEnabled === true` whose SSH hosts this client watches. */
   sshGatewayWorkerIds?: () => ReadonlySet<string>
   /** Multi-gateway SSH hosts store updated from `SshHostsChanged` events. */
@@ -660,7 +662,8 @@ export function useWorkerPrivateStreams(opts: UseWorkerPrivateStreamsOpts) {
           streamEntry.preBootstrapFailures = 0
           if (streamEntry.needsInfoRefresh || bootChanged) {
             streamEntry.needsInfoRefresh = false
-            void workerInfoStore.fetchWorkerInfo(workerId, { force: true })
+            if (opts.refreshWorkerInfo !== false)
+              void workerInfoStore.fetchWorkerInfo(workerId, { force: true })
           }
 
           metaSync.applyAuthoritative(

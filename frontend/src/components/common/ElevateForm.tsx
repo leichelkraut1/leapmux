@@ -207,6 +207,8 @@ export const ElevateForm: Component<{
           {provider => (
             <a
               href={oauthReauthUrl(provider.id, props.oauthRedirect)}
+              // The Hub serves this path. Without "external" the router opens it inside the app.
+              rel="external"
               data-testid={`elevate-oauth-${provider.id}`}
             >
               Verify With

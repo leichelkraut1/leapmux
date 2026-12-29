@@ -510,6 +510,9 @@ func NewServer(cfg *config.Config, directory *lifecycle.DirectoryLease, opts ...
 		return nil, acquired.close(
 			fmt.Errorf("bootstrap: %w", err))
 	}
+	if err := bootstrap.ApplyGoogleAccess(context.Background(), st, setMgr, cfg); err != nil {
+		return nil, acquired.close(fmt.Errorf("apply sign-in configuration: %w", err))
+	}
 
 	// In solo mode, bootstrap just created the solo user; load it once so
 	// the auth interceptor and channel relay can synthesize auth without
@@ -990,6 +993,14 @@ func NewServer(cfg *config.Config, directory *lifecycle.DirectoryLease, opts ...
 		Broadcaster:   broadcaster,
 	})
 	leapmuxv1connect.RegisterAdminUserServiceHandler(connectServer, adminUserSvc)
+
+	leapmuxv1connect.RegisterSharingServiceHandler(connectServer, service.NewSharingService(service.SharingServiceDeps{
+		Store:         st,
+		WorkerManager: wMgr,
+		Channels:      channelSvc,
+		Lifecycle:     lifecycle,
+		WorkerEffects: workerEffects,
+	}))
 
 	adminWorkerSvc := service.NewAdminWorkerService(st, wMgr, workerEffects)
 	leapmuxv1connect.RegisterAdminWorkerServiceHandler(connectServer, adminWorkerSvc)

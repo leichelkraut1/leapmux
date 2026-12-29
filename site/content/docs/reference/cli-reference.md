@@ -252,6 +252,7 @@ LeapMux keeps its files for your operating system account below five folders:
 | File | What it holds |
 |---|---|
 | `<config>/<mode>/<mode>.yaml` | Your options. LeapMux also works without this file. |
+| `<config>/<mode>/.env` | Options of a Hub as [environment variables](/docs/self-hosting/configuration-reference/#the-env-file). It can hold a secret. |
 | `<data>/` | By default, the folder `<mode>` below the data folder of your account. `--data-dir` selects another one. |
 | `<data>/hub.db` | The database of a Hub with SQLite |
 | `<data>/encryption.key` | The key file of a Hub. Keep it secret. |

@@ -454,7 +454,7 @@ func TestAdminSettingsService_SoloOmitsHiddenInSolo(t *testing.T) {
 		// user means no per-user budget, and the mail-abuse limits are inert
 		// for the same reason as smtp: no mail.
 		"captcha.altcha", "captcha.enabled", "captcha.recaptcha_v3",
-		"captcha.selected", "captcha.turnstile", "mail_limits",
+		"captcha.selected", "captcha.turnstile", "invited_people_only", "mail_limits",
 		"rate_limit.captcha", "rate_limit.elevation", "rate_limit.email_change", "rate_limit.worker_approval",
 		"signup_enabled",
 		// Both senders are unreachable: solo refuses sign-up and email

@@ -127,6 +127,13 @@ message ChannelOpenRequest {
   // as user_id, so the Worker trusts an InnerRpcRequest.source on such a
   // channel and refuses one on any other.
   string relay_worker_id = 6;
+  // The root chats a channel user who does NOT own this Worker may use. The Hub
+  // fills it from the chats the Worker's owner shared with that user. Empty for
+  // the owner, and an empty list gives anybody else nothing.
+  //
+  // It arrives over the authenticated Hub-to-Worker stream, on the same terms
+  // as user_id.
+  repeated string shared_agent_ids = 7;
 }
 
 // Worker -> Hub: response to channel open request.

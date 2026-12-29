@@ -8,6 +8,44 @@ export const container = style({
   backgroundColor: 'var(--background)',
 })
 
+/**
+ * The sign-in page hangs from a fixed line instead of the middle of the
+ * window: a centred card moves its buttons whenever its height changes.
+ */
+export const loginContainer = style([container, {
+  alignItems: 'flex-start',
+  boxSizing: 'border-box',
+  padding: '12vh var(--space-4) var(--space-4)',
+  overflowY: 'auto',
+  // A message that makes the page taller must not move the card sideways.
+  scrollbarGutter: 'stable both-edges',
+}])
+
+/** Holds one provider button's height while the provider list loads. */
+export const providerSlot = style({
+  minHeight: '3rem',
+})
+
+export const providerSkeleton = style({
+  height: '3rem',
+})
+
+export const lateProviders = style({
+  marginTop: 'var(--space-4)',
+})
+
+/** Holds the refusal line whether or not there is one, so the control below stays put. */
+export const deniedSlot = style({
+  minHeight: '3em',
+  marginTop: 'var(--space-2)',
+  fontSize: 'var(--text-7)',
+  color: 'var(--danger-text)',
+})
+
+export const passwordForm = style({
+  marginTop: 'var(--space-4)',
+})
+
 export const authFooter = style({
   marginTop: 'var(--space-4)',
   fontSize: 'var(--text-8)',
@@ -61,6 +99,11 @@ export const passkeyHint = style({
   fontSize: 'var(--text-7)',
   color: 'var(--muted-foreground)',
   margin: 0,
+})
+
+/** After `passkeyHint`, whose zero margin it must win over. */
+export const message = style({
+  marginTop: 'var(--space-4)',
 })
 
 export const divider = style({

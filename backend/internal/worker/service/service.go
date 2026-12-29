@@ -2191,12 +2191,11 @@ func (svc *Service) OwnerUsername(user userid.UserID) string {
 // this Worker. accessRefusal refuses every other caller of a guardOwnerOnly
 // method with workerOwnerDenial.
 //
-// It is the ONLY authorization axis the Worker has, and that is by construction
-// rather than by simplification: a Worker is registered by exactly one user
-// (workers.registered_by), it stores no workspace id, and the Hub opens a
-// channel only for that user -- so "the caller owns this Worker" and "the caller
-// owns every row this Worker holds" are the same statement. There is nothing
-// finer to narrow on.
+// A Worker is registered by exactly one user (workers.registered_by) and stores no
+// workspace id, so "the caller owns this Worker" and "the caller owns every row this
+// Worker holds" are the same statement. The Hub opens a channel for one other kind of
+// user: a guest, with whom the owner shared chats. Every caller who fails this check
+// is a guest, and reaches only what guestRules (guest_access.go) allows.
 //
 // It matters most for the families whose reach is the MACHINE -- tunnels
 // (arbitrary TCP out of the host), the file and git handlers (any absolute path;
@@ -2204,9 +2203,8 @@ func (svc *Service) OwnerUsername(user userid.UserID) string {
 // a root), and sysinfo (which discloses the owner's home path). The owner
 // already has all of this: their agents run as them on their own machine, so
 // granting it over the channel adds nothing. Anyone ELSE holding a channel must
-// not have it. Since the Hub only ever opens a channel for the worker's own
-// owner, the gate is defence in depth today; it is what keeps any future way of
-// reaching a Worker failing closed rather than silently exposing the filesystem.
+// not have it, guests included: this gate is what keeps their channels away from
+// the filesystem.
 //
 // An empty id on either side is refused rather than matched. MatchesUser
 // fails closed when either side is zero, so a worker whose owner never got populated

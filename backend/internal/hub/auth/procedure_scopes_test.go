@@ -121,6 +121,15 @@ var scopeRequirementRationale = map[string]string{
 
 	// --- ScopeNever: the app registry itself ------------------------------
 
+	// --- ScopeNever: who may sign in and use a chat -----------------------
+	//
+	// An agent in a tab holds a token of the owner. If a token could reach
+	// these, a prompt injection could add a person or share a chat.
+	leapmuxv1connect.SharingServiceListPeopleProcedure:        "lists the account emails and who may use which chat; browser session only",
+	leapmuxv1connect.SharingServiceAddPersonProcedure:         "lets another person sign in; browser session only",
+	leapmuxv1connect.SharingServiceRemovePersonProcedure:      "deletes an account and all of its access; browser session only",
+	leapmuxv1connect.SharingServiceSetChatAccessProcedure:     "gives another person command execution on the owner's Worker; browser session only",
+	leapmuxv1connect.SharingServiceListMySharedChatsProcedure: "the guest screen's own list, which only a browser session reads",
 }
 
 // TestNonScopeClassificationsAreRationaleClassified is the bidirectional

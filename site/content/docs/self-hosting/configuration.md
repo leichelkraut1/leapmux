@@ -62,8 +62,9 @@ If you set an option in several places, LeapMux uses the first of these values:
 
 1. The flag, such as `--log-level debug`
 2. The environment variable, such as `LEAPMUX_HUB_LOG_LEVEL=debug`
-3. The config file
-4. The default
+3. The [`.env` file](/docs/self-hosting/configuration-reference/#the-env-file) beside the config file of a Hub
+4. The config file
+5. The default
 
 Two rules surprise many administrators:
 

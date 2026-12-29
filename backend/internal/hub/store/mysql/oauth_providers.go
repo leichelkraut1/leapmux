@@ -166,6 +166,29 @@ func (s *oauthProviderStore) UpdateClientSecret(ctx context.Context, p store.Upd
 	return nil
 }
 
+func (s *oauthProviderStore) UpdateClient(ctx context.Context, p store.UpdateOAuthProviderClientParams) error {
+	clientID, err := s.conn.ks.SealString(p.ClientID, sqlutil.OAuthProviderClientIDAAD(p.ID))
+	if err != nil {
+		return err
+	}
+	clientSecret, err := s.conn.ks.SealBytes(p.ClientSecret, sqlutil.OAuthProviderClientSecretAAD(p.ID))
+	if err != nil {
+		return err
+	}
+	rows, err := s.conn.q.UpdateOAuthProviderClient(ctx, gendb.UpdateOAuthProviderClientParams{
+		ClientID:     clientID,
+		ClientSecret: clientSecret,
+		ID:           p.ID,
+	})
+	if err != nil {
+		return s.conn.queryError(err)
+	}
+	if rows == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
 func (s *oauthProviderStore) Delete(ctx context.Context, id string) error {
 	return s.conn.queryError(s.conn.q.DeleteOAuthProvider(ctx, id))
 }

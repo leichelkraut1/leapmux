@@ -5,6 +5,7 @@ import { AuthService } from '~/generated/proto/leapmux/v1/auth_pb'
 import { ChannelService } from '~/generated/proto/leapmux/v1/channel_pb'
 import { LayoutService } from '~/generated/proto/leapmux/v1/layout_pb'
 import { SectionService } from '~/generated/proto/leapmux/v1/section_pb'
+import { SharingService } from '~/generated/proto/leapmux/v1/sharing_pb'
 import { SystemService } from '~/generated/proto/leapmux/v1/system_pb'
 import { UserService } from '~/generated/proto/leapmux/v1/user_pb'
 import { WorkerManagementService } from '~/generated/proto/leapmux/v1/worker_pb'
@@ -23,6 +24,7 @@ export const layoutClient = createClient(LayoutService, transport)
 export const adminSettingsClient = createClient(AdminSettingsService, transport)
 export const adminUserClient = createClient(AdminUserService, transport)
 export const adminNetworkClient = createClient(AdminNetworkService, transport)
+export const sharingClient = createClient(SharingService, transport)
 /**
  * ExecuteLayoutCommands over the keepalive transport, for the `pagehide` flush
  * only. See `unloadTransport` for why keepalive lets that request outlive the

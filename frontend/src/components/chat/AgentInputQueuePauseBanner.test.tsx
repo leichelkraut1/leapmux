@@ -153,4 +153,12 @@ describe('AgentInputQueuePauseBanner', () => {
     expect(live.className).toContain('srOnly')
     expect(live).not.toHaveAttribute('data-testid')
   })
+
+  it('offers a person who cannot recover the login no recovery button', () => {
+    render(() => (
+      <AgentInputQueuePauseBanner paused={false} reason={AgentInputQueuePauseReason.UNSPECIFIED} recoveryRequired hideRecover />
+    ))
+    expect(screen.getByTestId('queue-pause-banner')).toHaveTextContent('needs login recovery')
+    expect(screen.queryByRole('button')).toBeNull()
+  })
 })

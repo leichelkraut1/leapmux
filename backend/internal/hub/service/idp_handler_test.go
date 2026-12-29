@@ -1048,9 +1048,8 @@ func TestOAuthCallback_NewUser_SignupDisabled(t *testing.T) {
 	const email, subject = "new-identity@example.com", "new-subject"
 	providerID := createCallbackTestProvider(t, env.store, env.ks, email, subject, true)
 	response := performLoginCallback(t, env.server, env.states, providerID, "/after-login")
-	require.Equal(t, http.StatusForbidden, response.StatusCode)
-	assert.Contains(t, readBody(t, response), "sign-up is disabled")
-	assert.Empty(t, response.Header.Get("Location"))
+	require.Equal(t, http.StatusFound, response.StatusCode)
+	assert.Equal(t, "/login?denied=1&redirect=%2Fafter-login", response.Header.Get("Location"))
 	assertNoCallbackSession(t, response)
 	for _, cookie := range response.Cookies() {
 		assert.False(t, strings.HasPrefix(cookie.Name, auth.OAuthSignupNonceCookieName+"-"))
@@ -1130,9 +1129,8 @@ func TestAutoLinkByEmail_RequiresTrustedProviderAndVerifiedAccount(t *testing.T)
 			assert.Zero(t, countSessions(t, env.store, userID))
 			assertNoCallbackSession(t, response)
 			if !tc.signup {
-				require.Equal(t, http.StatusForbidden, response.StatusCode)
-				assert.Contains(t, readBody(t, response), "sign-up is disabled")
-				assert.Empty(t, response.Header.Get("Location"))
+				require.Equal(t, http.StatusFound, response.StatusCode)
+				assert.Equal(t, "/login?denied=1&redirect=%2Fafter-login", response.Header.Get("Location"))
 				return
 			}
 			require.Equal(t, http.StatusFound, response.StatusCode, readBody(t, response))

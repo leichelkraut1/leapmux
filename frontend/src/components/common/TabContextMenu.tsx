@@ -12,6 +12,7 @@ import { TabAttentionMode } from '~/generated/proto/leapmux/v1/tab_creation_pb'
 import { effectiveTabAttentionMode } from '~/lib/attentionPolicy'
 import { optionalProp } from '~/lib/optionalProp'
 import { getPrimaryShortcutHintText } from '~/lib/shortcuts/display'
+import { isShareableTab } from '~/stores/shareableChats.store'
 import { isSubagentTab } from '~/stores/tab.helpers'
 import { canParentTab, isAgentTab, isTerminalTab } from '~/stores/tab.types'
 import { dangerMenuItem } from '~/styles/shared.css'
@@ -38,6 +39,7 @@ export interface TabContextMenuProps extends ContextMenuTargetProps {
   'onLocate'?: () => void
   /** Start the inline rename. Omit to hide the item. */
   'onRename'?: () => void
+  'onShare'?: () => void
   'onChooseParent'?: () => void
   'onDetach'?: () => void
   'onNewWithSameSettings'?: () => void
@@ -84,6 +86,9 @@ export function sharedTabMenuActions(tab: Tab, actions: TabItemOps | undefined, 
   )
   return {
     ...pinState,
+    ...(actions.onShare && isShareableTab(tab) && {
+      onShare: () => actions.onShare?.(tab),
+    }),
     ...(isOrdinary && {
       ...optionalProp('restartAction', isAgentTab(tab)
         ? actions.restartAction?.(tab)
@@ -137,6 +142,7 @@ export const TabContextMenu: Component<TabContextMenuProps> = (props) => {
   const hasPrimaryItems = () => Boolean(
     props.onTogglePin
     || props.onRename
+    || props.onShare
     || props.onLocate
     || props.pop
     || props.onNewWithSameSettings
@@ -183,6 +189,9 @@ export const TabContextMenu: Component<TabContextMenuProps> = (props) => {
           <button type="button" role="menuitem" data-testid="tab-menu-rename" onClick={() => props.onRename!()}>
             Rename
           </button>
+        </Show>
+        <Show when={props.onShare}>
+          {share => <button type="button" role="menuitem" data-testid="tab-menu-share" onClick={() => share()()}>Share…</button>}
         </Show>
 
         <Show when={props.onLocate}>

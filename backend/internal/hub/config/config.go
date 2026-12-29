@@ -131,7 +131,16 @@ type Config struct {
 	LogLevel           string        `koanf:"log_level"`
 	EncryptionKeyPath  string        `koanf:"encryption_key_path"`
 	Storage            StorageConfig `koanf:"storage"`
-	SoloMode           bool
+	// These five have no command-line flag, because a secret does not belong in
+	// the arguments of a process. bootstrap.ApplyGoogleAccess reads them.
+	AdminEmail         string `koanf:"admin_email"`
+	GoogleClientID     string `koanf:"google_client_id"`
+	GoogleClientSecret string `koanf:"google_client_secret"`
+	// GoogleProviderID keeps the redirect URI of a client that an earlier
+	// installation registered. Empty selects oauth.GoogleProviderID.
+	GoogleProviderID string `koanf:"google_provider_id"`
+	PublicURL        string `koanf:"public_url"`
+	SoloMode         bool
 	// RuntimeLeaseWait is how long AcquireLease retries while another Hub
 	// holds the singleton runtime lease. Zero means one attempt. It carries no
 	// koanf tag on purpose: no flag or file sets it -- solo.Start fills it
@@ -888,6 +897,7 @@ func (f *Flags) Load(fs *pflag.FlagSet) (*Config, error) {
 		return nil, err
 	}
 	opts := f.opts
+	logDotenv(dotenvPath(configPath))
 
 	var cfg Config
 	if err := internalconfig.Unmarshal(k, &cfg); err != nil {
@@ -998,7 +1008,16 @@ func (f *Flags) loadSources(fs *pflag.FlagSet) (*koanf.Koanf, string, error) {
 	// LEAPMUX_HUB_LISTEN is the comma-delimited form of the repeatable flag.
 	envListKeys := map[string]bool{"listen": true}
 
-	if err := internalconfig.Load(k, f.defaults, configPath, EnvironmentPrefix, envListKeys, fp, f.opts.Environment); err != nil {
+	environment := f.opts.Environment
+	dotenv, found, err := readDotenv(dotenvPath(configPath))
+	if err != nil {
+		return nil, "", fmt.Errorf("load config: %w", err)
+	}
+	if found {
+		environment = withDotenv(dotenv, environment)
+	}
+
+	if err := internalconfig.Load(k, f.defaults, configPath, EnvironmentPrefix, envListKeys, fp, environment); err != nil {
 		return nil, "", fmt.Errorf("load config: %w", err)
 	}
 	return k, configPath, nil

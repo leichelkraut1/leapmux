@@ -443,6 +443,8 @@ export interface TabItemOps {
   onCloseTabs?: (tabs: readonly Tab[]) => void
   onTogglePin?: (tab: Tab) => void
   onRename?: (tab: Tab, title: string) => void
+  /** Share a chat with other people. Undefined for an account that cannot. */
+  onShare?: ((tab: Tab) => void) | undefined
   /**
    * Register a tab-rename editing accessor with the shell so automatic
    * composer and terminal focus yields while a sidebar rename input is open.

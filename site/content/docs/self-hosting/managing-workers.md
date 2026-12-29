@@ -12,7 +12,7 @@ A Worker is the LeapMux program on a machine. It runs the agents and terminals t
 Three facts help you to plan:
 
 - **The Worker connects to the Hub.** Nothing connects to the Worker, so the machine needs no open port. It works behind a firewall and in a private network.
-- **A Worker belongs to one account.** This is the account that approved its code, or that created its registration key. No other user can use the Worker, not even an administrator. In a team, each person registers their own Workers.
+- **A Worker belongs to one account.** This is the account that approved its code, or that created its registration key. No other user can use the Worker, not even an administrator, except through a [chat that its owner shares](/docs/self-hosting/people-and-sharing/). In a team, each person registers their own Workers.
 - **Agents run as the OS account of the Worker.** They can read and change everything that this account can. Use a separate account that is not `root` and that cannot use `sudo` without a password. [Trust Model](/docs/security/trust-model/#what-an-agent-can-reach) shows how to check this.
 
 LeapMux Desktop and `leapmux up` bring their own Worker, which needs no registration.

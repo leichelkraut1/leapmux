@@ -34,6 +34,7 @@ Start with [Host a Hub on Your Server](/docs/guides/host-a-hub/). It goes from a
 {{< cards >}}
   {{< card link="/docs/self-hosting/managing-workers/" title="Manage Workers" icon="chip" subtitle="Register machines from a script, and move or remove them." >}}
   {{< card link="/docs/self-hosting/worker-browser/" title="Browser Support on a Worker" icon="desktop-computer" subtitle="Prepare a machine for browser tabs." >}}
+  {{< card link="/docs/self-hosting/people-and-sharing/" title="People and Sharing" icon="users" subtitle="Invite people with Google sign-in, and share single chats with them." >}}
   {{< card link="/docs/self-hosting/sign-in-providers/" title="Sign-in Providers" icon="key" subtitle="Sign in with GitHub, Google, Apple, or your company account." >}}
   {{< card link="/docs/self-hosting/app-authorization/" title="App Authorization" icon="shield-check" subtitle="Decide which apps can ask your users for access." >}}
   {{< card link="/docs/self-hosting/admin-cli/" title="Administer a Running Hub" icon="terminal" subtitle="Create accounts, end sessions, and issue tokens." >}}
@@ -52,6 +53,7 @@ LeapMux has three places for administration. The app and `leapmux admin` need a 
 | See the listen addresses | Only in the mode `solo`: **Network Access** | `network status` | No |
 | Set up sign-in providers | No | `idp` | No |
 | Manage apps for all users | **Hub-Wide Apps** | `app` | No |
+| Invite people, share chats, and remove people | **People & Sharing** | No | No |
 | Create, change, and delete accounts | No | `user` | `create-admin` for the first administrator, and `reset-password` |
 | End sessions and tokens of other people | No | `session`, `api-token`, `delegation-token` | No |
 | Manage Workers and registration keys | Your own, in the **Workers** section | `worker` for all users | No |

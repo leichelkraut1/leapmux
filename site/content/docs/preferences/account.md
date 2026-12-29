@@ -7,7 +7,7 @@ weight: 3
 
 This page shows how to sign in, how to protect and recover your account, and how to control the apps that can use it.
 
-An account is private. Nobody else can open your workspaces, agents, or terminals, and you cannot share them with another account.
+An account is private. Nobody else can open your workspaces, agents, or terminals. Only an administrator can [share single chats](/docs/self-hosting/people-and-sharing/) with another person.
 
 ## Which account you use
 
@@ -26,7 +26,7 @@ In solo mode, **Preferences → Account** shows only **Password** and **Sessions
 {{< screenshot src="login-page" alt="The sign-in page with the choice between Password and Passkey, the Username field, the Password field, and the sign-in button" caption="The sign-in page of a Hub." >}}
 
 1. Open the address of your Hub.
-2. Choose **Password** or **Passkey**. When your Hub offers a provider, such as GitHub or Google, you can use its button at the top instead.
+2. Choose **Password** or **Passkey**. When your Hub offers a provider, such as GitHub or Google, its button is at the top. Click **Use a Password** below it to see the other two ways.
 3. With a password, enter your username and your password, and click **Sign In**. With a passkey, click **Sign In with Passkey**, and choose the passkey in your browser. You need no username for this, because a passkey belongs to one account.
 
 In LeapMux Desktop, click **Sign In with Your Browser**. Your web browser opens for the sign-in, and then you return to the app.

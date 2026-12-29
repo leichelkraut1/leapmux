@@ -1,4 +1,5 @@
 import type { SignInRecovery } from '~/context/AuthContext'
+import type { OAuthProviderInfo } from '~/generated/proto/leapmux/v1/auth_pb'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { createMemoryHistory, MemoryRouter, Route } from '@solidjs/router'
 /// <reference types="vitest/globals" />
@@ -8,12 +9,13 @@ import { createSignal } from 'solid-js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CaptchaProvider } from '~/generated/proto/leapmux/v1/system_pb'
 import { PasskeyCeremonyCancelledError } from '~/lib/webauthn'
-import { settle } from '~/test-support/async'
+import { deferred, settle } from '~/test-support/async'
 import { fireCaptchaUnavailable, resetCaptchaMocks, setMockCaptchaPayload } from '~/test-support/captchaMocks'
 import { mockLoadOAuthProviders, mockLoadSystemInfo, resetSystemInfoMock, setSystemInfoMock } from '~/test-support/systemInfoMock'
 
 import { reasonOf } from '~/test-support/tooltipReason'
-import { LoginPage } from './LoginPage'
+import { LoginPage, PROVIDER_WAIT_MS } from './LoginPage'
+import * as styles from './LoginPage.css'
 import { SignInRecoveryGate } from './SignInRecoveryGate'
 
 vi.mock('~/api/clients', () => ({
@@ -43,6 +45,7 @@ const mockUser = vi.fn<() => { id: string, username: string } | null>(() => null
 // `loading` is a real signal so a test can hold the page in the pre-bootstrap
 // state and then release it, which is the whole shape of the race below.
 const [authLoading, setAuthLoading] = createSignal(false)
+const [authError, setAuthError] = createSignal<string | null>(null)
 // The sign-in recovery the gate renders; a test sets it when a login resolves
 // as `recovering`.
 const [signInRecovery, setSignInRecovery] = createSignal<SignInRecovery | null>(null)
@@ -50,7 +53,7 @@ vi.mock('~/context/AuthContext', () => ({
   useAuth: () => ({
     user: () => mockUser(),
     loading: () => authLoading(),
-    error: () => null,
+    error: () => authError(),
     login: mockLogin,
     loginWithPasskey: mockLoginWithPasskey,
     logout: vi.fn(),
@@ -63,6 +66,13 @@ vi.mock('~/context/AuthContext', () => ({
   }),
   AuthProvider: (props: { children: unknown }) => <>{props.children}</>,
 }))
+
+const googleProvider = {
+  id: 'google',
+  name: 'Google',
+  providerType: 'oidc',
+  loginUrl: '/auth/idp/google/login',
+} as OAuthProviderInfo
 
 function renderLoginPage(initialPath = '/login') {
   const history = createMemoryHistory()
@@ -82,6 +92,7 @@ describe('LoginPage', () => {
     resetSystemInfoMock()
     resetCaptchaMocks()
     setAuthLoading(false)
+    setAuthError(null)
     setSignInRecovery(null)
     mockLogin.mockResolvedValue({ outcome: 'adopted', verificationRequired: false })
     mockLoginWithPasskey.mockResolvedValue({ outcome: 'adopted', verificationRequired: false })
@@ -233,8 +244,110 @@ describe('LoginPage', () => {
       expect(screen.getByText(/Sign In with Google/)).toBeInTheDocument()
     })
     expect(screen.getByText(/Sign In with GitHub/)).toBeInTheDocument()
-    expect(screen.getByText('or')).toBeInTheDocument()
-    expect(screen.getByLabelText('Username')).toBeInTheDocument()
+    expect(screen.getByLabelText('Username')).not.toBeVisible()
+  })
+
+  it('reveals the password form beneath the provider button, and focuses it', async () => {
+    mockLoadOAuthProviders.mockResolvedValue([googleProvider])
+    renderLoginPage()
+
+    const google = await screen.findByRole('link', { name: /Sign In with Google/ })
+    const toggle = screen.getByRole('button', { name: 'Use a Password' })
+    const username = screen.getByLabelText('Username')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('button', { name: 'Sign In' })).not.toBeInTheDocument()
+
+    fireEvent.click(toggle)
+
+    expect(username).toBeVisible()
+    expect(username).toHaveFocus()
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(toggle).toHaveTextContent('Use a Password')
+    // The form comes after both controls, so opening it cannot push them.
+    expect(google.compareDocumentPosition(username) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(toggle.compareDocumentPosition(username) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('holds the place of the provider button, and shows no form, until the providers load', async () => {
+    const providers = deferred<OAuthProviderInfo[]>()
+    mockLoadOAuthProviders.mockReturnValue(providers.promise)
+    setSystemInfoMock({ signupEnabled: true })
+    const { container } = renderLoginPage()
+    await settle()
+
+    const slot = container.querySelector(`.${styles.providerSlot}`)
+    expect(slot).toBeInTheDocument()
+    expect(slot).toContainElement(screen.getByRole('status', { name: 'Loading' }))
+    expect(screen.getByLabelText('Username')).not.toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Sign Up' })).not.toBeInTheDocument()
+
+    providers.resolve([googleProvider])
+    expect(slot).toContainElement(await screen.findByRole('link', { name: /Sign In with Google/ }))
+  })
+
+  it('offers the password form when the providers take too long, and adds late ones at the end', async () => {
+    vi.useFakeTimers()
+    try {
+      const providers = deferred<OAuthProviderInfo[]>()
+      mockLoadOAuthProviders.mockReturnValue(providers.promise)
+      setSystemInfoMock({ signupEnabled: true })
+      renderLoginPage()
+      await vi.advanceTimersByTimeAsync(PROVIDER_WAIT_MS)
+
+      const username = screen.getByLabelText('Username')
+      expect(username).toBeVisible()
+      expect(username).toHaveFocus()
+      const signUp = screen.getByRole('link', { name: 'Sign Up' })
+      screen.getByLabelText('Password').focus()
+
+      providers.resolve([googleProvider])
+      await vi.advanceTimersByTimeAsync(0)
+      const google = screen.getByRole('link', { name: /Sign In with Google/ })
+      expect(signUp.compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(username).toBeVisible()
+      expect(screen.getByLabelText('Password')).toHaveFocus()
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // An error above the button pushes the button down, and the next attempt pulls it up again.
+  it('shows a sign-in error and the passkey advice below every button and link', async () => {
+    setSystemInfoMock({ emailEnabled: true, signupEnabled: true })
+    mockLoginWithPasskey.mockRejectedValueOnce(new PasskeyCeremonyCancelledError(new Error('NotAllowedError')))
+    renderLoginPage()
+    fireEvent.click(await screen.findByRole('radio', { name: 'Passkey' }))
+    const submit = screen.getByRole('button', { name: 'Sign In with Passkey' })
+    fireEvent.click(submit)
+    setAuthError('invalid credentials')
+
+    const messages = [await screen.findByRole('status'), screen.getByRole('alert')]
+    expect(messages[1]).toHaveTextContent('invalid credentials')
+    const controls = [submit, screen.getByRole('link', { name: 'Can\'t sign in?' }), screen.getByRole('link', { name: 'Sign Up' })]
+    for (const message of messages) {
+      for (const control of controls)
+        expect(control.compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+  })
+
+  it('shows the form directly when no provider exists', async () => {
+    renderLoginPage()
+    expect(await screen.findByRole('button', { name: 'Sign In' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Use a Password' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['?denied=1', 'This account does not have access. Ask the administrator to add your email.'],
+    ['?denied=email', 'The sign-in provider did not confirm an email address for this account.'],
+    ['?denied=linked', 'Your email is already linked to another account of this provider. Ask the administrator for help.'],
+    ['', ''],
+  ])('says why a refused account cannot sign in (%s)', async (query, message) => {
+    mockLoadOAuthProviders.mockResolvedValue([googleProvider])
+    const { container } = renderLoginPage(`/login${query}`)
+    await screen.findByRole('link', { name: /Sign In with Google/ })
+    // The line holds its place either way.
+    expect(container.querySelector(`.${styles.deniedSlot}`)?.textContent).toBe(message)
   })
 
   it('oauth button links to correct login url', async () => {

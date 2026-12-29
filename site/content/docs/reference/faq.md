@@ -127,7 +127,7 @@ Yes. The machine connects out to a Hub that you host, so you open no port on it.
 
 ### Can other people use my LeapMux?
 
-LeapMux Desktop and `leapmux up` have one account, for one person. For several people, run a Hub and create an account for each of them. They cannot see the workspaces of each other: see [Host a Hub on Your Server](/docs/guides/host-a-hub/).
+LeapMux Desktop and `leapmux up` have one account, for one person. For several people, run a Hub and create an account for each of them. They cannot see the workspaces of each other: see [Host a Hub on Your Server](/docs/guides/host-a-hub/). An administrator can also [share single chats](/docs/self-hosting/people-and-sharing/) with people.
 
 ## Data and problems
 

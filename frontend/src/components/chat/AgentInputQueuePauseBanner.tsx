@@ -52,6 +52,8 @@ export interface AgentInputQueuePauseBannerProps {
   recoveryRequired?: boolean
   providerLabel?: string
   onRecover?: (() => void) | undefined
+  /** Leave the recovery button out, for a person that cannot recover the login. */
+  hideRecover?: boolean | undefined
 }
 
 /**
@@ -94,6 +96,9 @@ export const AgentInputQueuePauseBanner: Component<AgentInputQueuePauseBannerPro
         <button
           class={`outline ${styles.resume}`}
           type="button"
+          style={{ display: props.hideRecover && recovery()
+            ? 'none'
+            : undefined }}
           disabled={props.busy || (recovery() && !props.onRecover)}
           onClick={() => recovery()
             ? props.onRecover?.()

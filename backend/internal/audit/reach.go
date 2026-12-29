@@ -123,6 +123,9 @@ var workerReachSites = map[string]workerReachKind{
 	// discloses only the liveness of the caller's own worker, which ListWorkers
 	// already reports.
 	"internal/hub/service.(*WorkerManagementService).DeregisterWorker": reachStoreScoped,
+	// Each worker id comes from a share row that the store read for the caller
+	// (ChatShares().ListByUser), so the caller may already reach that worker.
+	"internal/hub/service.(*SharingService).ListMySharedChats": reachStoreScoped,
 }
 
 // registryMethodKind names WHY one exported *workermgr.Manager method that

@@ -866,6 +866,7 @@ func (s *Suite) testZeroIDMutationsRefused(t *testing.T) {
 	require.ErrorIs(t, st.OAuthUserLinks().Delete(ctx, store.DeleteOAuthUserLinkParams{
 		UserID: userid.UserID{}, ProviderID: "github",
 	}), store.ErrInvalidArgument)
+	require.ErrorIs(t, st.OAuthUserLinks().DeleteByUser(ctx, userid.UserID{}), store.ErrInvalidArgument)
 	require.ErrorIs(t, st.WorkspaceSections().UpdatePosition(ctx, store.UpdateWorkspaceSectionPositionParams{
 		ID: "sec", UserID: userid.UserID{}, Position: "a",
 	}), store.ErrInvalidArgument)

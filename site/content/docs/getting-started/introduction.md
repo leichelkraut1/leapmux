@@ -26,7 +26,7 @@ One coding agent in a terminal works well. With three or four, the agents overwr
 
 - **Not an AI model or a subscription:** LeapMux runs the agents that you installed and signed in to, with your own subscriptions and API keys.
 - **Not a cloud service:** LeapMux keeps your code and your chats on your own computers, and it sends no telemetry. Your agents still talk to their model providers, as they do in a terminal.
-- **Not a shared editor:** A team can use one LeapMux server, but each person sees only their own workspaces.
+- **Not a shared editor:** A team can use one LeapMux server, but each person sees only their own workspaces, and chats that an administrator shares.
 - **Not a sandbox:** An agent has the same access to your computer as it has in your terminal. A worktree separates the files of two agents, but it does not restrict them.
 
 ## What to expect

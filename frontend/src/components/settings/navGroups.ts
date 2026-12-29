@@ -105,6 +105,14 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     category: 'advanced',
     admin: false,
   },
+  // First, because it needs no re-verification: unlocking the hub settings
+  // adds sections beneath it and moves nothing.
+  {
+    id: 'admin-people',
+    title: 'People & Sharing',
+    category: 'people',
+    admin: true,
+  },
   {
     id: 'admin-general',
     title: 'General',

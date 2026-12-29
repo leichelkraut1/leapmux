@@ -1,8 +1,29 @@
-import { onMount } from 'solid-js'
+import type { Component } from 'solid-js'
+import { createMemo, createSignal, onMount, Show } from 'solid-js'
+import { Dynamic } from 'solid-js/web'
 import { AuthGuard } from '~/components/common/AuthGuard'
+import { BootSplash } from '~/components/common/BootSplash'
+import { showStickyWarnToast } from '~/components/common/Toast'
 import { AppShell } from '~/components/shell/AppShell'
+import { useAuth } from '~/context/AuthContext'
 import { WorkspaceProvider } from '~/context/WorkspaceContext'
 import { scheduleRenderPipelineWarmup } from '~/lib/renderPipelineWarmup'
+
+/** The screen of a person who has only shared chats. Loaded on demand, so nobody else downloads it. */
+function SharedApp() {
+  const [shell, setShell] = createSignal<Component>()
+  onMount(() => {
+    import('~/components/shared/SharedShell').then(
+      mod => setShell(() => mod.SharedShell),
+      (error: unknown) => showStickyWarnToast('Cannot load the shared chats. Reload the page.', error),
+    )
+  })
+  return (
+    <Show when={shell()} fallback={<BootSplash />}>
+      {Shell => <Dynamic component={Shell()} />}
+    </Show>
+  )
+}
 
 /**
  * Ensure idle pipeline warmup and persisted-artifact sweeping still run after
@@ -31,12 +52,22 @@ function AuthenticatedWarmup() {
  * underneath nested mobile UI, which is why iOS needed the guard it carried.
  */
 export default function AppLayout() {
+  const auth = useAuth()
+  // A person who has only shared chats gets a screen of their own. The Hub refuses them the rest.
+  const sharedOnly = createMemo(() => auth.user()?.sharedOnly === true)
   return (
     <AuthGuard>
       <AuthenticatedWarmup />
-      <WorkspaceProvider>
-        <AppShell />
-      </WorkspaceProvider>
+      <Show
+        when={sharedOnly()}
+        fallback={(
+          <WorkspaceProvider>
+            <AppShell />
+          </WorkspaceProvider>
+        )}
+      >
+        <SharedApp />
+      </Show>
     </AuthGuard>
   )
 }

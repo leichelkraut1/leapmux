@@ -190,7 +190,7 @@ func registerAgentHandlers(d ownerOnlyRegistrar, svc *Service) {
 	// through the DB and git probes. A mid-call client disconnect cancels
 	// the remaining work instead of wasting subprocess forks against
 	// BatchGetGitStatus.
-	registerOwnerGuarded(d, leapmuxv1connect.WorkerAgentServiceListAgentsProcedure, dispatchPlain, func(ctx context.Context, _ channel.Caller, r *leapmuxv1.ListAgentsRequest, sender channel.ResponseWriter) {
+	registerOwnerGuarded(d, leapmuxv1connect.WorkerAgentServiceListAgentsProcedure, dispatchPlain, func(ctx context.Context, caller channel.Caller, r *leapmuxv1.ListAgentsRequest, sender channel.ResponseWriter) {
 		tabIDs := r.GetTabIds()
 		spawnerIDs := deduplicateNonEmpty(r.GetSpawnedByAgentIds())
 		if len(tabIDs) == 0 && len(spawnerIDs) == 0 {
@@ -277,6 +277,9 @@ func registerAgentHandlers(d ownerOnlyRegistrar, svc *Service) {
 					ParentAgentId: row.ParentAgentID.String, SpawnedByAgentId: row.SpawnedByAgentID,
 				})
 			}
+			if !callerIsWorkerOwner(svc, caller.UserID) {
+				redactAgentsForGuest(lineage)
+			}
 			sendProtoResponse(sender, &leapmuxv1.ListAgentsResponse{Agents: lineage, Verdicts: tabHydrationVerdicts(tabIDs, found)})
 			return
 		}
@@ -332,6 +335,9 @@ func registerAgentHandlers(d ownerOnlyRegistrar, svc *Service) {
 			protoAgents = append(protoAgents, svc.agentToProtoWithTurns(&agents[i], live[i], gitStatuses[i], ended))
 		}
 
+		if !callerIsWorkerOwner(svc, caller.UserID) {
+			redactAgentsForGuest(protoAgents)
+		}
 		sendProtoResponse(sender, &leapmuxv1.ListAgentsResponse{
 			Agents:   protoAgents,
 			Verdicts: tabHydrationVerdicts(tabIDs, found),
@@ -1279,6 +1285,15 @@ func registerAgentHandlers(d ownerOnlyRegistrar, svc *Service) {
 				sendInvalidArgument(sender, err.Error())
 				return
 			}
+			// Events go out under the Worker's owner, so a guest joins the owner's
+			// stream and guestEvents keeps back everything outside the shared chats.
+			subscriber := caller.UserID
+			var guest *guestEvents
+			if !callerIsWorkerOwner(svc, caller.UserID) {
+				subscriber = svc.RegisteredBy()
+				guest = newGuestEvents(svc, caller)
+				guest.limitRequest(r)
+			}
 			var domains map[leapmuxv1.WorkerStateDomain]bool
 			if reqDomains := r.GetDomains(); len(reqDomains) > 0 {
 				domains = make(map[leapmuxv1.WorkerStateDomain]bool, len(reqDomains))
@@ -1333,16 +1348,28 @@ func registerAgentHandlers(d ownerOnlyRegistrar, svc *Service) {
 				Domains:     domains,
 				AgentIDs:    agentIDs,
 				TerminalIDs: terminalIDs,
-				Visible:     func(evt *leapmuxv1.WorkerPrivateEvent) bool { return privateEventVisible(caller, evt) },
+				Visible: func(evt *leapmuxv1.WorkerPrivateEvent) bool {
+					if guest != nil {
+						if _, ok := guestEventAgent(evt); !ok {
+							return false
+						}
+					}
+					return privateEventVisible(caller, evt)
+				},
 			}
 			err := svc.PrivateEvents.SnapshotAndSubscribe(
 				ctx,
-				caller.UserID,
+				subscriber,
 				opts,
 				func(ctx context.Context, _ userid.UserID) (PrivateSnapshotResult, error) {
 					return svc.buildPrivateEventsSnapshot(ctx, caller, opts)
 				},
 				func(ctx context.Context, evt *leapmuxv1.WorkerPrivateEvent) error {
+					if guest != nil {
+						if evt = guest.forGuest(ctx, evt); evt == nil {
+							return nil
+						}
+					}
 					data, err := proto.Marshal(evt)
 					if err != nil {
 						return err

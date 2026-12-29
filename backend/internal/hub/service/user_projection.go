@@ -78,6 +78,7 @@ func completeUserProto(ctx context.Context, st store.Store, user *store.User) (*
 	userProto := userToProto(user, passkeyCount)
 	userProto.OauthProviders = linkedProviders
 	userProto.MayElevateThroughAProvider = elevatesOnlyThroughAProvider
+	userProto.SharedOnly = auth.IsGuestAccount(ctx, user.IsAdmin)
 	return userProto, nil
 }
 

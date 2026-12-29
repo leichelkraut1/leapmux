@@ -4,7 +4,7 @@ import type { TlsProxyHandle } from './tlsProxy'
 import { execFile, spawn } from 'node:child_process'
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import process from 'node:process'
 import { promisify } from 'node:util'
 import { agentDefaultsEnv } from '../agentSettings'
@@ -182,7 +182,9 @@ export async function startSuiteServer(options: SuiteServerOptions): Promise<Sta
       // for a free port and rebinding it is a window another process can win)
       // and the local IPC socket at the short path.
       socketDir = mkdtempSync(join(tmpdir(), 'lm-e2e-sock-'))
-      const localListen = `unix:${join(socketDir, 'hub.sock')}`
+      const localListen = process.platform === 'win32'
+        ? `npipe:${basename(socketDir)}`
+        : `unix:${join(socketDir, 'hub.sock')}`
       proc = spawn(options.binaryPath, [
         'daemon',
         'dev',

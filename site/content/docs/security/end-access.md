@@ -45,6 +45,7 @@ The disk of a stolen Worker holds conversations and terminal output without encr
 | All your other browsers and desktop apps | **Preferences → Account → Sessions → Sign Out All Others** | |
 | All your browsers and apps, except the one that you use now | **Preferences → Account → Change Password** | `leapmux auth change-password` |
 | One Worker | **Deregister…** in the menu of the machine | `leapmux worker deregister <worker>` |
+| A chat that you shared, or all access of a guest | [**People & Sharing**](/docs/self-hosting/people-and-sharing/) | |
 | One browser of another user | | `leapmux admin session revoke <session>` |
 | All browsers and apps of a user | | `leapmux admin session revoke-user <user>` |
 | All browsers, apps, and passkeys of a user | | `leapmux admin user reset-password <user>` |

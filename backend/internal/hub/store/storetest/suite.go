@@ -45,6 +45,7 @@ func (s *Suite) Run(t *testing.T) {
 	t.Run("workspace_section_items", s.testWorkspaceSectionItems)
 	t.Run("oauth_providers", s.testOAuthProviders)
 	t.Run("oauth_user_links", s.testOAuthUserLinks)
+	t.Run("chat_shares", s.testChatShares)
 	t.Run("passkeys", s.testPasskeys)
 	t.Run("account recovery store", s.testAccountRecoveryStore)
 	t.Run("hub_settings", s.testHubSettings)

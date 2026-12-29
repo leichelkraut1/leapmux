@@ -765,7 +765,24 @@ CREATE TABLE artifact_viewer_lifetimes (
 
 CREATE INDEX idx_artifact_viewer_lifetimes_workspace ON artifact_viewer_lifetimes(user_id, workspace_id);
 
+-- Which user may use which root chat on another user's Worker. agent_id is the
+-- root chat's id, which is also its tab id. No title is stored: titles stay
+-- end-to-end encrypted. Users are soft-deleted, so removing an account deletes
+-- its rows explicitly.
+CREATE TABLE chat_shares (
+    user_id    TEXT COLLATE "C" NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    worker_id  TEXT COLLATE "C" NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
+    agent_id   TEXT COLLATE "C" NOT NULL CHECK (agent_id <> ''),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, agent_id)
+);
+
+-- Serves the worker_id foreign key, its ON DELETE CASCADE, and the listing by
+-- Worker owner.
+CREATE INDEX idx_chat_shares_worker ON chat_shares(worker_id);
+
 -- +goose Down
+DROP TABLE IF EXISTS chat_shares;
 DROP TABLE IF EXISTS artifact_viewer_lifetimes;
 DROP TABLE IF EXISTS worker_tab_publications;
 DROP TABLE IF EXISTS oauth_authorization_codes;

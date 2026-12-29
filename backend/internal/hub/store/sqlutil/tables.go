@@ -14,6 +14,7 @@ var SQLTruncateTableOrder = []string{
 	"worker_tab_publications",
 	"oauth_authorization_codes",
 	"oauth_user_links", "oauth_providers",
+	"chat_shares",
 	"altcha_used_salts", "hub_settings",
 	"hub_runtime_lease", "revocation_events", "revocation_event_sequence",
 	"initial_setup_lock",

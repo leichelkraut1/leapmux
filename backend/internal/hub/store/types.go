@@ -1336,6 +1336,12 @@ type UpdateOAuthProviderClientSecretParams struct {
 	ClientSecret []byte
 }
 
+type UpdateOAuthProviderClientParams struct {
+	ID           string
+	ClientID     string
+	ClientSecret []byte
+}
+
 // ConsumeAltchaSaltParams records a solved ALTCHA challenge's salt as
 // used until its expiry, so single-use enforcement survives restarts and
 // holds across hub instances sharing the database.

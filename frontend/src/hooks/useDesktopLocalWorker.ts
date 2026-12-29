@@ -25,7 +25,8 @@ export function useDesktopLocalWorker(): void {
   })
 
   const readyScope = createMemo<WorkerTrustScope | null>(() => {
-    if (auth.loading() || auth.user() === null)
+    // A guest owns no Worker, and the Hub refuses to register one.
+    if (auth.loading() || auth.user() === null || auth.user()?.sharedOnly)
       return null
     const scope = auth.workerTrustScope()
     if (!scope.userId || scope.signal.aborted)

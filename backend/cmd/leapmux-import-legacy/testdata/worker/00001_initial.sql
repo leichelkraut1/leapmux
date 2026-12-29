@@ -1,0 +1,1013 @@
+-- +goose Up
+
+-- Agents. No workspace_id: which workspace a tab lives in is CRDT state the
+-- Hub owns, derived from the tab's tile at projection time. A copy here would
+-- be a second source of truth that goes stale on every cross-workspace move,
+-- and nothing on the Worker reads it -- every row here belongs to the Worker's
+-- single registrant.
+CREATE TABLE agents (
+    id               TEXT PRIMARY KEY,
+    working_dir      TEXT NOT NULL DEFAULT '',
+    plan_file_path           TEXT    NOT NULL DEFAULT '',
+    plan_title               TEXT    NOT NULL DEFAULT '',
+    title            TEXT NOT NULL DEFAULT '',
+    -- 1 when nobody CHOSE `title`: the worker picked it from the shared pool,
+    -- the model supplied it, or the client sent back the pre-filled suggestion
+    -- untouched. Plan-mode auto-rename overwrites a title only while this is 1.
+    --
+    -- Recorded rather than re-derived. The answer used to come from a regex
+    -- over the rendered string (`^Agent [A-Z][A-Za-z]+$`), which cannot tell a
+    -- pooled name from one a user typed -- so a user who typed `Agent Bob`, or
+    -- who edited the pre-filled `Agent Gabe` to another single word, was
+    -- silently overwritten. It also forced every pooled name to keep that
+    -- shape, a constraint the tab-names schema had to carry for a regex three
+    -- layers away.
+    title_auto_generated INTEGER NOT NULL DEFAULT 1,
+    agent_session_id TEXT NOT NULL DEFAULT '',
+    -- A selected native handle stays here during startup. It is not a
+    -- confirmed session ID, so the picker uses it only to exclude an open
+    -- handle. The provider's session update clears it atomically.
+    pending_resume_session_id TEXT NOT NULL DEFAULT '',
+    resumed          INTEGER NOT NULL DEFAULT 0,
+    -- options: chosen option values keyed by option-group id (model, effort,
+    -- permissionMode, and provider-specific axes), as a JSON object.
+    options          TEXT NOT NULL DEFAULT '{}',
+    -- option_groups: cached catalog of every configuration axis reported by the
+    -- agent process (model/effort/permission/etc.), as a JSON array.
+    option_groups    TEXT NOT NULL DEFAULT '[]',
+    -- An AgentProvider ordinal. agents stores the provider of each agent.
+    -- messages identifies its agent through agent_id; control_response_answers
+    -- reads the provider from agents. The one copy elsewhere is
+    -- agent_input_queue_items.sender_provider, which records the provider of
+    -- an agent that sent a message. A virtual child stores its parent's provider.
+    -- An unset provider is 0 and fails the CHECK.
+    -- CreateAgent binds the column rather than relying on the default.
+    agent_provider   INTEGER NOT NULL DEFAULT 1
+        CHECK (typeof(agent_provider) = 'integer') CHECK (agent_provider BETWEEN 1 AND 31),
+    -- Subagent linkage. parent_agent_id is set ONLY for virtual child agents
+    -- (subagent transcripts fed by the parent provider's process; they never
+    -- own a process). spawn_span_id is the tool_use span in the PARENT
+    -- transcript that spawned this child.
+    parent_agent_id  TEXT REFERENCES agents(id) ON DELETE CASCADE,
+    spawn_span_id    TEXT NOT NULL DEFAULT '',
+    provider_child_key TEXT NOT NULL DEFAULT '',
+    -- Cross-agent provenance for independent root agents opened or forked by
+    -- another agent tab. Deliberately carries no foreign key and no ON DELETE
+    -- CASCADE so cross-Worker spawns work and purging the origin never deletes
+    -- the spawned or forked agent.
+    spawned_by_agent_id  TEXT NOT NULL DEFAULT '',
+    forked_from_agent_id TEXT NOT NULL DEFAULT '',
+    session_start_seq INTEGER NOT NULL DEFAULT 0,
+    -- Per-agent monotonic message-seq high-water mark. Message seqs are allocated as
+    -- (message_seq_hwm + 1) rather than (MAX(live seq) + 1), so a deleted tail seq is
+    -- NEVER reused. That keeps the AFTER_CURSOR reconnect/replay cursor unambiguous: a
+    -- reused seq would let a freshly-created message masquerade as the deleted row that
+    -- previously held the seq, so an AFTER_CURSOR(cursor) resume (seq > cursor) would
+    -- silently skip the new message. Maintained by the triggers on `messages` below.
+    message_seq_hwm  INTEGER NOT NULL DEFAULT 0,
+    -- Reader's read position for this agent: highest sequence reported as on
+    -- screen at an input of the reader, and the time of the last report.
+    -- AdvanceAgentReadPosition is the one writer; read_seq never decreases and
+    -- never exceeds message_seq_hwm.
+    read_seq         INTEGER NOT NULL DEFAULT 0
+        CHECK (typeof(read_seq) = 'integer' AND read_seq >= 0),
+    read_at          DATETIME,
+    startup_error    TEXT NOT NULL DEFAULT '',
+    goal_native_id   TEXT NOT NULL DEFAULT '',
+    -- Session goal. Every agent CLI that has this feature (Codex, ZCode, Claude
+    -- Code, Copilot, Reasonix) allows AT MOST ONE goal per session, so the goal
+    -- is 1:1 with the agent and lives here rather than in a table whose primary
+    -- key would equal this one.
+    --
+    -- These columns hold only the DURABLE half. The progress counters
+    -- (tokens used, seconds spent, iterations) change after every tool call and
+    -- ride the ephemeral agent_session_info broadcast instead, so a long turn
+    -- costs no writes here. What is stored is what a transition changes.
+    --
+    -- goal_created_at is part of the row's IDENTITY, not decoration. Codex puts
+    -- no goal id on the wire: a replacement goal arrives as another
+    -- thread/goal/updated with a fresh createdAt, so a user who restarts the
+    -- same objective is invisible without it.
+    --
+    -- goal_status holds an AgentGoalStatus ordinal: 0 (UNSPECIFIED) when no
+    -- goal exists, and otherwise the last status the PROVIDER reported.
+    -- Nothing else writes it.
+    --
+    -- DORMANT (6) is deliberately outside the CHECK. It means "the objective is
+    -- stored and no live process pursues it", which the projection derives from
+    -- the running-agent map at read time (see GoalSnapshotFrom). Storing it
+    -- would put the same fact in two places, and the copy went stale the moment
+    -- a process exited without the sweep that wrote it. The CHECK is what makes
+    -- that unrepresentable rather than merely unwritten.
+    goal_objective     TEXT NOT NULL DEFAULT '',
+    goal_status        INTEGER NOT NULL DEFAULT 0 CHECK (typeof(goal_status) = 'integer') CHECK (goal_status BETWEEN 0 AND 5),
+    -- The provider's OWN word for the status ('usageLimited', 'notSatisfied',
+    -- 'verifying'). The neutral ordinal above branches the UI; this preserves
+    -- the precision that mapping five vocabularies onto four values loses.
+    goal_status_detail TEXT NOT NULL DEFAULT '',
+    goal_created_at    DATETIME,
+    goal_updated_at    DATETIME,
+    workspace_archived INTEGER NOT NULL DEFAULT 0,
+    created_at       DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    closed_at        DATETIME
+);
+CREATE INDEX idx_agents_closed_at ON agents(closed_at) WHERE closed_at IS NOT NULL;
+CREATE INDEX idx_agents_parent ON agents(parent_agent_id) WHERE parent_agent_id IS NOT NULL;
+CREATE INDEX idx_agents_spawned_by ON agents(spawned_by_agent_id, created_at, id) WHERE spawned_by_agent_id <> '' AND closed_at IS NULL;
+-- Serves ListSessionsForResume, the resume picker's read. It filters an exact
+-- (provider, working directory) pair, which no other index covers, and it runs
+-- on the path of a dialog that opens on every "New agent" click.
+CREATE INDEX idx_agents_provider_working_dir ON agents(agent_provider, working_dir);
+-- An open native session belongs to one tab. A pending claim uses a separate
+-- column so the unconfirmed handle never looks like provider history.
+CREATE UNIQUE INDEX idx_agents_open_native_owner
+    ON agents(agent_provider,
+      COALESCE(NULLIF(agent_session_id,''), NULLIF(pending_resume_session_id,'')))
+    WHERE closed_at IS NULL AND parent_agent_id IS NULL
+      AND (agent_session_id <> '' OR pending_resume_session_id <> '');
+-- Finds the newest closed Worker tree with retained messages for a native
+-- session before OpenAgent copies its transcripts into the new tree.
+CREATE INDEX idx_agents_closed_native_session
+    ON agents(agent_provider, working_dir, agent_session_id, closed_at DESC)
+    WHERE closed_at IS NOT NULL AND agent_session_id <> '' AND parent_agent_id IS NULL;
+-- Serves the agents branch of tab_locations, which the quake reference count
+-- reads on every agent close and every reconcile pass. The pair index above
+-- cannot serve that lookup because working_dir is not its first column in the index. It scanned the
+-- whole table. The partial index covers open rows because the view's agents branch
+-- selects only those and closed rows stay for the retention window.
+CREATE INDEX idx_agents_open_working_dir ON agents(working_dir) WHERE closed_at IS NULL;
+-- One native call can create several children. Its span records their shared
+-- origin; an exact provider child key identifies each member.
+CREATE INDEX idx_agents_spawn_span ON agents(parent_agent_id, spawn_span_id)
+    WHERE parent_agent_id IS NOT NULL AND spawn_span_id <> '';
+-- A span-only child is provisional until the provider supplies its native key.
+-- Keep at most one provisional identity for an origin across concurrent replay.
+CREATE UNIQUE INDEX idx_agents_provisional_spawn ON agents(parent_agent_id, spawn_span_id)
+    WHERE parent_agent_id IS NOT NULL AND spawn_span_id <> '' AND provider_child_key = '';
+-- Native keys preserve child identity when the provider omits a spawn span.
+CREATE UNIQUE INDEX idx_agents_provider_child_key ON agents(parent_agent_id, provider_child_key)
+    WHERE parent_agent_id IS NOT NULL AND provider_child_key <> '';
+
+-- Messages (verbatim storage, per agent)
+CREATE TABLE messages (
+    id                  TEXT PRIMARY KEY,
+    agent_id            TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    -- Sequences start at 1. Each writer stores 1 or more:
+    -- - CreateMessage and UpdateNotificationThread allocate
+    --   message_seq_hwm + 1.
+    -- - The input queue reserves its sequence the same way.
+    -- - The high-water starts at 0 and only rises.
+    -- - The resume clone copies stored sequences.
+    -- A reader treats 0 as "before the first message" (the cursor of
+    -- ListMessagesByAgentID) or "no message" (GetMaxSeqByAgentID). A stored
+    -- 0 or a negative sequence therefore hides its row from each cursor read,
+    -- and a reader cannot tell a stored 0 from "no message". The CHECK moves
+    -- that failure to the write.
+    seq                 INTEGER NOT NULL CHECK (seq >= 1),
+    agent_session_id    TEXT NOT NULL DEFAULT '',
+    native_input_id     TEXT NOT NULL DEFAULT '' CHECK (native_input_id = '' OR agent_session_id <> ''),
+    native_turn_id      TEXT NOT NULL DEFAULT '' CHECK (native_turn_id = '' OR agent_session_id <> ''),
+    -- AgentInputTurnOutcome is present only on a verified turn's final row.
+    -- TestEnumColumnChecksMatchTheirProtoRanges pins the range.
+    input_turn_outcome  INTEGER CHECK (input_turn_outcome IS NULL OR typeof(input_turn_outcome) = 'integer')
+        CHECK (input_turn_outcome BETWEEN 1 AND 4)
+        CHECK (input_turn_outcome IS NULL OR native_turn_id <> ''),
+    source              INTEGER NOT NULL CHECK (typeof(source) = 'integer') CHECK (source BETWEEN 1 AND 3),
+    content             BLOB NOT NULL,
+    -- A ContentCompression ordinal, under the same CHECK as the supplemental
+    -- sibling below. msgcodec.Decompress refuses an UNSPECIFIED 0, and every
+    -- reader of THIS column propagates that refusal -- so a stored 0 makes the
+    -- message permanently unreadable, and the failure surfaces at a read far
+    -- from the write that caused it. msgcodec.Compress is the one producer and
+    -- it answers ZSTD for every message, so only a writer that forgot the field
+    -- reaches 0. The CHECK moves that failure to the write.
+    content_compression INTEGER NOT NULL
+        CHECK (typeof(content_compression) = 'integer') CHECK (content_compression BETWEEN 1 AND 2),
+    -- Supplemental rendering data never changes the original provider payload.
+    --
+    -- The compression is a ContentCompression ordinal. UNSPECIFIED (0) is
+    -- outside the CHECK, because msgcodec.Decompress refuses it and the reader
+    -- only logs that refusal -- so a stored 0 dropped the supplement silently
+    -- instead of failing its write. DEFAULT 1 (NONE) describes the empty
+    -- supplement above, which is what a writer that sets neither column stores.
+    supplemental_content BLOB NOT NULL DEFAULT X'',
+    supplemental_content_compression INTEGER NOT NULL DEFAULT 1
+        CHECK (typeof(supplemental_content_compression) = 'integer') CHECK (supplemental_content_compression BETWEEN 1 AND 2),
+    -- Stored notification journal length, computed by the deterministic
+    -- leapmux_notification_entry_count function the Worker database package
+    -- registers before any Worker connection opens. 0 means no journal (the
+    -- ordinary message), -1 means the stored supplement fails decompression
+    -- or holds invalid private storage, and a positive count is the journal
+    -- length. idx_messages_notification_entries and the duplicate lookup read
+    -- this count so they never decompress the session's ordinary supplements.
+    -- The count is private to Worker storage: it reaches no protobuf field.
+    -- External writes require the same deterministic function to be registered.
+    notification_entry_count INTEGER GENERATED ALWAYS AS (
+        leapmux_notification_entry_count(supplemental_content, supplemental_content_compression)
+    ) STORED NOT NULL
+        CHECK (typeof(notification_entry_count) = 'integer')
+        CHECK (notification_entry_count >= -1),
+    supplemental_revision INTEGER NOT NULL DEFAULT 0
+        CHECK (typeof(supplemental_revision) = 'integer' AND supplemental_revision >= 0),
+    -- A non-empty key identifies a message-producing operation that must stay
+    -- idempotent after a replay or restart. Its prefix identifies the producer.
+    idempotency_key     TEXT NOT NULL DEFAULT '',
+    depth               INTEGER NOT NULL DEFAULT 0,
+    span_id             TEXT NOT NULL DEFAULT '',
+    parent_span_id      TEXT NOT NULL DEFAULT '',
+    span_type           TEXT NOT NULL DEFAULT '',
+    span_lines          TEXT NOT NULL DEFAULT '[]',
+    span_color          INTEGER NOT NULL DEFAULT 0,
+    -- Optional LandmarkKind ordinal stored at write time:
+    -- 1 = USER_MESSAGE, 2 = CONTROL_RESPONSE, 3 = TURN_END,
+    -- 4 = SUBAGENT_REPORT, 5 = COMPACTION, 6 = AGENT_ERROR.
+    -- NULL means no stored kind. LANDMARK_KIND_FAILED_ROW (7) is derived from
+    -- completion at read time and is outside the CHECK for that reason.
+    -- TestEnumColumnChecksMatchTheirProtoRanges pins the range.
+    landmark_kind       INTEGER
+        CHECK (landmark_kind IS NULL OR typeof(landmark_kind) = 'integer')
+        CHECK (landmark_kind BETWEEN 1 AND 6),
+    -- Optional AssembledMessageKind and MessageCompletion ordinals. NULL means
+    -- this message is not an assembled one and reports no completion, and the
+    -- unspecified 0 is unstorable for the same reason.
+    -- completion's range CHECK keeps the enum's contiguous 0..4 numbering
+    -- visible while the typeof clause refuses the 0 itself: the zero documents
+    -- the numbering, not an admissible stored value.
+    -- TestEnumColumnChecksMatchTheirProtoRanges pins both ranges.
+    assembled_kind      INTEGER
+        CHECK (assembled_kind IS NULL OR typeof(assembled_kind) = 'integer')
+        CHECK (assembled_kind BETWEEN 1 AND 3),
+    completion          INTEGER
+        CHECK (completion IS NULL OR (typeof(completion) = 'integer' AND completion <> 0))
+        CHECK (completion BETWEEN 0 AND 4),
+    -- A historical write without live effects: the row persists in its
+    -- original transcript (its capture owner retired), but no current live
+    -- state follows it. The browser receives the same fact through
+    -- AgentChatMessage.transcript_only.
+    transcript_only     INTEGER NOT NULL DEFAULT 0
+        CHECK (typeof(transcript_only) = 'integer'),
+    -- 1 for a user message accepted from the input queue; 0 for every other
+    -- transcript row. Input-reply queries filter on this column instead of
+    -- matching an idempotency_key prefix.
+    from_input_queue    INTEGER NOT NULL DEFAULT 0
+        CHECK (typeof(from_input_queue) = 'integer' AND from_input_queue IN (0, 1)),
+    created_at          DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE(agent_id, seq)
+);
+-- Serves related-message lookups in sequence order, with an optional source filter.
+-- Keep seq before source so a lookup across sources does not scan the agent's full history.
+CREATE INDEX idx_messages_span_id ON messages(agent_id, agent_session_id, span_id, seq, source) WHERE span_id <> '';
+-- Covering index for ListLandmarksByAgentID: SQLite serves the
+-- (agent_id, ORDER BY seq ASC) scan of landmarks from the index alone.
+-- The literal 3 is MESSAGE_COMPLETION_ERROR; TestLandmarkIndexOrdinal pins it.
+CREATE INDEX idx_messages_landmark ON messages(agent_id, seq, landmark_kind, completion, created_at)
+    WHERE landmark_kind IS NOT NULL OR completion = 3;
+CREATE UNIQUE INDEX idx_messages_idempotency_key
+    ON messages(agent_id, agent_session_id, idempotency_key) WHERE idempotency_key <> '';
+CREATE INDEX idx_messages_native_turn
+    ON messages(agent_id, agent_session_id, native_turn_id, seq) WHERE native_turn_id <> '';
+CREATE INDEX idx_messages_native_input
+    ON messages(agent_id, agent_session_id, native_input_id, seq) WHERE native_input_id <> '';
+
+-- A native start can follow a prompt and precede acceptance of the input row.
+-- Keep the binding independent of either row. A retirement records the local
+-- result when no native completion row exists.
+CREATE TABLE native_agent_inputs (
+    agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    agent_session_id TEXT NOT NULL CHECK (agent_session_id <> ''),
+    native_input_id TEXT NOT NULL CHECK (native_input_id <> ''),
+    native_turn_id TEXT NOT NULL DEFAULT '',
+    -- The consuming item's ordinal in an authoritative native snapshot.
+    reply_after_ordinal INTEGER CHECK (reply_after_ordinal IS NULL OR (reply_after_ordinal > 0 AND native_turn_id <> '')),
+    -- AgentInputTurnOutcome ordinal. TestEnumColumnChecksMatchTheirProtoRanges pins the range.
+    retired_outcome INTEGER CHECK (retired_outcome IS NULL OR typeof(retired_outcome) = 'integer')
+        CHECK (retired_outcome BETWEEN 1 AND 4),
+    PRIMARY KEY (agent_id, agent_session_id, native_input_id)
+) WITHOUT ROWID;
+-- An authoritative native snapshot can order replies differently from the
+-- sequence in which their transcript rows reached the Worker.
+CREATE TABLE native_agent_reply_turns (
+    agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    agent_session_id TEXT NOT NULL CHECK (agent_session_id <> ''),
+    native_turn_id TEXT NOT NULL CHECK (native_turn_id <> ''),
+    -- AgentInputTurnOutcome ordinal. Only a native end can finalize this row.
+    -- TestEnumColumnChecksMatchTheirProtoRanges pins the range.
+    outcome INTEGER NOT NULL CHECK (typeof(outcome) = 'integer') CHECK (outcome BETWEEN 1 AND 3),
+    reply_count INTEGER NOT NULL CHECK (reply_count >= 0),
+    PRIMARY KEY (agent_id, agent_session_id, native_turn_id)
+) WITHOUT ROWID;
+
+CREATE TABLE native_agent_reply_items (
+    agent_id TEXT NOT NULL,
+    agent_session_id TEXT NOT NULL,
+    native_turn_id TEXT NOT NULL,
+    ordinal INTEGER NOT NULL CHECK (ordinal > 0),
+    -- Preserve the missing ordinal if the native record is later withdrawn.
+    message_id TEXT REFERENCES messages(id) ON DELETE SET NULL,
+    PRIMARY KEY (agent_id, agent_session_id, native_turn_id, ordinal),
+    FOREIGN KEY (agent_id, agent_session_id, native_turn_id)
+        REFERENCES native_agent_reply_turns(agent_id, agent_session_id, native_turn_id) ON DELETE CASCADE
+) WITHOUT ROWID;
+-- One transcript row can belong to several receipt projections. Prevent a
+-- duplicate within one projection and index the foreign key for retractions.
+CREATE UNIQUE INDEX idx_native_reply_items_message_by_turn
+    ON native_agent_reply_items(message_id, agent_id, agent_session_id, native_turn_id);
+-- Serves the notification duplicate lookup, which reads only messages whose
+-- generated count identifies a journal or corrupt private storage. Partial
+-- (only counted rows) so the far-more-numerous ordinary inserts skip it, and
+-- a lookup's read cost does not depend on the session's ordinary message
+-- count. The aggregate rows this index lists can hold an empty row-level
+-- idempotency key on purpose, so idx_messages_idempotency_key cannot find
+-- them; this index is the one accessor that may.
+CREATE INDEX idx_messages_notification_entries
+    ON messages (agent_id, agent_session_id, seq)
+    WHERE notification_entry_count <> 0;
+
+-- Record processed native message retractions separately from stored messages.
+-- A provider evicting a native message (Claude Code's retracted_message_uuids
+-- and supersedes) deletes its stored row, and this receipt keeps the eviction
+-- idempotent across a replay or restart: a redelivered frame whose key is
+-- retained never reinserts. The receipt lives with the owning agent's stored
+-- transcript; reopening copies it under the cloned agent ID in the same
+-- transaction as the transcript.
+CREATE TABLE agent_message_retractions (
+    agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    agent_session_id TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL CHECK (idempotency_key <> ''),
+    PRIMARY KEY (agent_id, agent_session_id, idempotency_key)
+) WITHOUT ROWID;
+
+-- Record processed native completions separately from stored messages.
+-- A failed completion claim can leave its message stored without its effects.
+-- Replay then publishes those effects once, after it claims this receipt.
+CREATE TABLE agent_turn_ends (
+    agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    agent_session_id TEXT NOT NULL DEFAULT '',
+    idempotency_key TEXT NOT NULL CHECK (idempotency_key <> ''),
+    PRIMARY KEY (agent_id, agent_session_id, idempotency_key)
+) WITHOUT ROWID;
+
+-- Durable conversational input. The state row exists even when the queue is
+-- empty, which keeps a manual pause until the user resumes the queue.
+CREATE TABLE agent_input_queue_state (
+    agent_id        TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE,
+    revision        INTEGER NOT NULL DEFAULT 0 CHECK (revision >= 0),
+    -- Optional AgentInputQueuePauseReason ordinal. NULL means no pause reason.
+    -- TestEnumColumnChecksMatchTheirProtoRanges checks the positive range.
+    pause_reason    INTEGER CHECK (pause_reason IS NULL OR typeof(pause_reason) = 'integer') CHECK (pause_reason BETWEEN 1 AND 7),
+    -- Which cause created the pause that still holds. Only that cause may lift
+    -- it: an archive resume, or the end of a planned restart, matches its own
+    -- owner and leaves a pause that a later crash or the user created. A new
+    -- pause records its cause as the owner. pauseAndEndTurn keeps an existing
+    -- pause's owner, except that it takes over a pause a planned restart owns.
+    -- See pauseOwner* in inputqueue/model.go for the values.
+    -- Optional AgentInputQueuePauseOwner ordinal. NULL means no pause owner.
+    -- TestEnumColumnChecksMatchTheirProtoRanges checks the positive range.
+    pause_owner     INTEGER CHECK (pause_owner IS NULL OR typeof(pause_owner) = 'integer') CHECK (pause_owner BETWEEN 1 AND 6),
+    -- Backoff for the next AUTO_RETRY_SERVER_ERROR schedule. Durable state,
+    -- not item state: an accepted retry leaves the queue, so item-local
+    -- backoff would reset after every attempt. Doubles per consecutive
+    -- server-error retry and resets on success, cancellation, deletion, or
+    -- runtime cleanup.
+    auto_retry_server_error_delay_ms INTEGER NOT NULL DEFAULT 10000
+        CHECK (auto_retry_server_error_delay_ms BETWEEN 10000 AND 180000),
+    active_turn     INTEGER NOT NULL DEFAULT 0 CHECK (active_turn IN (0, 1)),
+    updated_at      DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    -- The queue is paused exactly when pause_reason is not NULL, and a pause
+    -- always has an owner.
+    CHECK ((pause_reason IS NULL) = (pause_owner IS NULL))
+);
+
+CREATE TABLE agent_input_queue_items (
+    id              TEXT PRIMARY KEY,
+    agent_id        TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    order_index     INTEGER NOT NULL CHECK (order_index > 0),
+    -- AgentInputKind ordinal. TestEnumColumnChecksMatchTheirProtoRanges pins the range.
+    kind            INTEGER NOT NULL CHECK (typeof(kind) = 'integer') CHECK (kind BETWEEN 1 AND 9),
+    -- The agent tab that sent an AGENT_MESSAGE, which the Worker stamps from
+    -- the caller's control token, or from the sender that a sibling Worker
+    -- states for a call that it relays. Empty for every other kind. The
+    -- provider is an AgentProvider ordinal, NULL exactly when the tab id is
+    -- empty. The provider and the title are copies, kept because the sender's
+    -- row can be purged while the message waits, and the row of a sender on a
+    -- sibling Worker is never here. The title is the one that the sender had
+    -- The title is the one that the sender had when it sent the message, and
+    -- it may be empty. TestEnumColumnChecksMatchTheirProtoRanges pins the
+    -- sender_provider range.
+    sender_tab_id   TEXT NOT NULL DEFAULT '',
+    sender_provider INTEGER
+        CHECK (sender_provider IS NULL OR typeof(sender_provider) = 'integer')
+        CHECK (sender_provider BETWEEN 1 AND 31),
+    sender_title    TEXT NOT NULL DEFAULT '',
+    text            TEXT NOT NULL DEFAULT '',
+    target_mode     TEXT NOT NULL DEFAULT '',
+    prepare_context INTEGER NOT NULL DEFAULT 0 CHECK (prepare_context IN (0, 1)),
+    reclassify_on_edit INTEGER NOT NULL DEFAULT 0 CHECK (reclassify_on_edit IN (0, 1)),
+    -- Canonical send-not-before instant. NULL means immediate; a past value is
+    -- immediate at read time. The Worker derives priority from this column and
+    -- its own clock, never from order_index.
+    scheduled_at    DATETIME,
+    -- The provider source bytes an automatic retry carries into the accepted
+    -- transcript's supplemental content. Empty for ordinary input.
+    source_payload  BLOB NOT NULL DEFAULT X'',
+    -- The idempotency key of the request that queued the input, which the
+    -- Worker computes once, when it inserts the row (inputIdempotencyKey in
+    -- inputqueue). An edit keeps
+    -- it, so a retry of that request still matches the input after someone
+    -- edited it, and the transcript row of the accepted input takes it over.
+    -- It has no default, so an insert that forgets it fails.
+    idempotency_key TEXT NOT NULL CHECK (idempotency_key <> ''),
+    -- AgentInputState ordinal. TestEnumColumnChecksMatchTheirProtoRanges pins the range.
+    state           INTEGER NOT NULL DEFAULT 1 CHECK (typeof(state) = 'integer') CHECK (state BETWEEN 1 AND 5),
+    error           TEXT NOT NULL DEFAULT '',
+    version         INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+    -- A steer that waits for an echo records the identity of its dispatch.
+    steer_attempt_id TEXT NOT NULL DEFAULT '',
+    created_at      DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at      DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    -- An item has a sender exactly when it is an agent message, so no writer
+    -- can store an agent message that identifies nobody, or a sender on an input
+    -- that the user wrote. The literal 9 is AGENT_INPUT_KIND_AGENT_MESSAGE;
+    -- a CHECK cannot bind a parameter, and TestAgentMessageSenderTieCheck pins
+    -- the ordinal.
+    CHECK ((kind = 9) = (sender_tab_id <> '')),
+    CHECK ((sender_tab_id = '') = (sender_provider IS NULL)),
+    CHECK (sender_tab_id <> '' OR sender_title = '')
+);
+-- The order of the inputs that the queue holds.
+CREATE UNIQUE INDEX idx_agent_input_queue_order
+    ON agent_input_queue_items(agent_id, order_index);
+-- One pending automatic retry per kind and agent. The literals are ordinals:
+-- 1 is AGENT_INPUT_STATE_QUEUED, 5 is AGENT_INPUT_KIND_AUTO_RETRY_USAGE_LIMIT
+-- and 8 is AGENT_INPUT_KIND_AUTO_RETRY_SERVER_ERROR. SQLite forbids a bound
+-- parameter in the WHERE clause of a partial index, so the ordinals are
+-- spelled here and pinned by TestAutoRetryPartialIndexOrdinals. A row that
+-- returns to QUEUED first removes the newer pending row of its kind
+-- (absorbQueuedAutoRetry and dropQueuedAutoRetry in inputqueue/store.go).
+CREATE UNIQUE INDEX idx_agent_input_queue_one_auto_retry_kind
+    ON agent_input_queue_items(agent_id, kind)
+    WHERE state = 1 AND kind IN (5, 8);
+CREATE INDEX idx_agent_input_queue_pending
+    ON agent_input_queue_items(agent_id, order_index, state);
+
+-- Tombstones for inputs removed from the queue before delivery (Store.Delete).
+-- Keeping removed request receipts in a dedicated table lets live queue reads
+-- and writes operate on agent_input_queue_items without filtering tombstones,
+-- while a retry of EnqueueAgentInput with the same input id still finds the
+-- receipt until PurgeRemoved deletes it after RemovedInputRetention.
+CREATE TABLE agent_input_queue_removed (
+    id              TEXT PRIMARY KEY,
+    agent_id        TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    idempotency_key TEXT NOT NULL CHECK (idempotency_key <> ''),
+    removed_at      DATETIME NOT NULL
+);
+-- Serves Store.PurgeRemoved in inputqueue/removal.go.
+CREATE INDEX idx_agent_input_queue_removed
+    ON agent_input_queue_removed(removed_at);
+
+CREATE TABLE agent_input_queue_attachments (
+    item_id     TEXT NOT NULL REFERENCES agent_input_queue_items(id) ON DELETE CASCADE,
+    position    INTEGER NOT NULL CHECK (position >= 0),
+    filename    TEXT NOT NULL,
+    mime_type   TEXT NOT NULL,
+    data        BLOB NOT NULL,
+    -- Derived from data, so no writer can supply a size that disagrees with it.
+    size        INTEGER GENERATED ALWAYS AS (length(data)) STORED NOT NULL,
+    PRIMARY KEY (item_id, position)
+);
+CREATE INDEX idx_agent_input_queue_attachment_sizes
+    ON agent_input_queue_attachments(item_id, size);
+
+-- Advance agents.message_seq_hwm whenever a message is assigned a seq -- a fresh
+-- insert (CreateMessage) or a notification reseq that moves a row to the tail
+-- (UpdateNotificationThread). Guarded (message_seq_hwm < NEW.seq) so it can only
+-- ever raise the mark, never lower it, and so a no-op write is cheap.
+-- +goose StatementBegin
+CREATE TRIGGER trg_messages_seq_hwm_insert AFTER INSERT ON messages
+BEGIN
+    UPDATE agents SET message_seq_hwm = NEW.seq
+    WHERE id = NEW.agent_id AND message_seq_hwm < NEW.seq;
+END;
+-- +goose StatementEnd
+-- +goose StatementBegin
+CREATE TRIGGER trg_messages_seq_hwm_update AFTER UPDATE OF seq ON messages
+BEGIN
+    UPDATE agents SET message_seq_hwm = NEW.seq
+    WHERE id = NEW.agent_id AND message_seq_hwm < NEW.seq;
+END;
+-- +goose StatementEnd
+
+-- Pending non-blocking control requests (blocking requests live in memory).
+CREATE TABLE control_requests (
+    agent_id    TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    agent_session_id TEXT NOT NULL DEFAULT '',
+    request_id  TEXT NOT NULL,
+    payload     BLOB NOT NULL,
+    source_seq  INTEGER NOT NULL DEFAULT 0 CHECK (source_seq >= 0),
+    -- Each request instance has a claim token. Identical pending announcements keep the token.
+    -- A changed payload or a new request after deletion gets a fresh token.
+    -- The frontend echoes the token so the worker can deduplicate answers per instance.
+    claim_token TEXT NOT NULL DEFAULT '',
+    created_at  DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    PRIMARY KEY (agent_id, request_id)
+);
+
+-- One ledger owns delivery state for every durable control operation.
+-- ControlDeliveryKind and ControlDeliveryState supply the ordinals below.
+-- enum_column_numbering_test.go checks both ranges and the payload kind constants.
+CREATE TABLE control_deliveries (
+    id TEXT PRIMARY KEY NOT NULL CHECK (id <> ''),
+    agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    kind INTEGER NOT NULL CHECK (typeof(kind) = 'integer') CHECK (kind BETWEEN 1 AND 2),
+    operation_id TEXT NOT NULL CHECK (operation_id <> ''),
+    instance_id TEXT NOT NULL,
+    state INTEGER NOT NULL CHECK (typeof(state) = 'integer') CHECK (state BETWEEN 1 AND 4),
+    UNIQUE (agent_id, kind, operation_id, instance_id),
+    UNIQUE (id, kind)
+);
+
+-- Retained request and answer data supports recovery after the native request disappears.
+CREATE TABLE control_response_payloads (
+    delivery_id TEXT PRIMARY KEY NOT NULL,
+    -- Only CONTROL_RESPONSE payloads belong here. The composite foreign key enforces that relation.
+    kind INTEGER NOT NULL DEFAULT 1 CHECK (kind = 1),
+    request_payload BLOB NOT NULL DEFAULT X'',
+    response_content BLOB NOT NULL DEFAULT X'',
+    resolved_content BLOB NOT NULL DEFAULT X'',
+    plan_approval_settings BLOB NOT NULL DEFAULT X'',
+    execution_session_id TEXT NOT NULL DEFAULT '',
+    source_seq INTEGER NOT NULL DEFAULT 0 CHECK (source_seq >= 0),
+    -- The input that finalization queues after the answer: its text, and its
+    -- AgentInputKind ordinal. 0 means "no follow-up input" -- a real state, like
+    -- agents.goal_status -- and the tie CHECK makes it hold exactly when the text is
+    -- empty, so a forgotten kind write still fails. Only the two kinds that an
+    -- answer queues are admitted. enum_column_numbering_test.go pins both CHECKs.
+    follow_up TEXT NOT NULL DEFAULT '',
+    follow_up_kind INTEGER NOT NULL DEFAULT 0
+        CHECK (typeof(follow_up_kind) = 'integer') CHECK (follow_up_kind IN (0, 6, 7)),
+    -- The non_blocking value of the request that this answer is for, kept so a
+    -- response replayed after its request row is gone keeps its presentation.
+    non_blocking INTEGER NOT NULL DEFAULT 0 CHECK (non_blocking IN (0, 1)),
+    agent_session_id TEXT NOT NULL DEFAULT '',
+    input_id TEXT NOT NULL DEFAULT '',
+    -- The neutral decision that the answer carried, a ControlDecision in its
+    -- protobuf binary form, or empty for an answer that the Worker recorded
+    -- without one. The answer's transcript row states it, so one display reads
+    -- the decision instead of the provider's answer bytes.
+    decision BLOB NOT NULL DEFAULT X'',
+    FOREIGN KEY (delivery_id, kind) REFERENCES control_deliveries(id, kind) ON DELETE CASCADE,
+    CHECK ((follow_up_kind = 0) = (follow_up = ''))
+);
+CREATE INDEX idx_control_response_input ON control_response_payloads(input_id)
+WHERE input_id <> '';
+
+-- A review can outlive its transcript row. Only the delivery owns this payload.
+CREATE TABLE auto_review_approval_payloads (
+    delivery_id TEXT PRIMARY KEY NOT NULL,
+    -- Only AUTO_REVIEW_APPROVAL payloads belong here.
+    kind INTEGER NOT NULL DEFAULT 2 CHECK (kind = 2),
+    message_id TEXT NOT NULL CHECK (message_id <> ''),
+    FOREIGN KEY (delivery_id, kind) REFERENCES control_deliveries(id, kind) ON DELETE CASCADE
+);
+
+-- Read models join operation data to its single delivery state.
+-- agent_provider is the answering agent's: an agent never changes provider, so
+-- the payload stores no copy of it.
+CREATE VIEW control_response_answers AS
+SELECT d.id AS delivery_id, d.agent_id, d.operation_id AS request_id,
+    d.instance_id AS claim_token, d.state, p.request_payload, p.response_content,
+    p.resolved_content, p.plan_approval_settings, p.execution_session_id,
+    p.source_seq, p.follow_up, p.follow_up_kind, p.agent_session_id, a.agent_provider,
+    p.input_id, p.non_blocking, p.decision
+FROM control_deliveries d
+JOIN control_response_payloads p ON p.delivery_id = d.id
+JOIN agents a ON a.id = d.agent_id;
+
+CREATE VIEW auto_review_approvals AS
+SELECT d.id AS delivery_id, d.agent_id, d.instance_id AS agent_session_id,
+    d.operation_id AS review_id, p.message_id, d.state
+FROM control_deliveries d JOIN auto_review_approval_payloads p ON p.delivery_id = d.id;
+
+-- Worktrees created by LeapMux (for lifecycle tracking)
+CREATE TABLE worktrees (
+    id              TEXT PRIMARY KEY,
+    worktree_path   TEXT NOT NULL,
+    repo_root       TEXT NOT NULL,
+    repo_git_dir    TEXT NOT NULL CHECK (repo_git_dir <> ''),
+    branch_name     TEXT NOT NULL,
+    created_at      DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    deleted_at      DATETIME
+);
+CREATE UNIQUE INDEX idx_worktrees_path ON worktrees(worktree_path) WHERE deleted_at IS NULL;
+CREATE INDEX idx_worktrees_deleted_at ON worktrees(deleted_at) WHERE deleted_at IS NOT NULL;
+
+-- Terminals. No workspace_id, for the same reason as agents above.
+CREATE TABLE terminals (
+    id            TEXT PRIMARY KEY,
+    working_dir   TEXT NOT NULL DEFAULT '',
+    shell_start_dir TEXT NOT NULL DEFAULT '',
+    shell         TEXT NOT NULL DEFAULT '',
+    title         TEXT NOT NULL DEFAULT '',
+    cols          INTEGER NOT NULL DEFAULT 80,
+    rows          INTEGER NOT NULL DEFAULT 25,
+    screen        BLOB NOT NULL DEFAULT x'',
+    startup_error TEXT NOT NULL DEFAULT '',
+    workspace_archived INTEGER NOT NULL DEFAULT 0,
+    created_at    DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    closed_at     DATETIME
+);
+CREATE INDEX idx_terminals_closed_at ON terminals(closed_at) WHERE closed_at IS NOT NULL;
+-- Serves the terminals branch of tab_locations, which the quake reference count
+-- reads on every terminal close and every reconcile pass. Without this partial
+-- index, the query scanned every closed row's 100KB screen blob.
+CREATE INDEX idx_terminals_open_working_dir ON terminals(working_dir) WHERE closed_at IS NULL;
+
+-- Links associate tabs with tracked worktrees.
+-- FILE and IMAGE tab IDs are unique only within an owner. The key must include user_id.
+-- Otherwise, a second owner's link can collide with the first owner's link and remain absent.
+-- Process tabs use an empty owner because agents and terminals use ID-only primary keys.
+-- Every tab-keyed lookup and deletion matches the complete stored identity.
+CREATE TABLE worktree_tabs (
+    worktree_id  TEXT NOT NULL REFERENCES worktrees(id) ON DELETE CASCADE,
+    tab_type     INTEGER NOT NULL,
+    tab_id       TEXT NOT NULL,
+    user_id      TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (worktree_id, tab_type, tab_id, user_id)
+);
+-- Covers the by-tab lookups, which all bind (tab_type, tab_id, user_id).
+CREATE INDEX idx_worktree_tabs_tab ON worktree_tabs(tab_type, tab_id, user_id);
+
+-- Derive link liveness from the shared live-tab view.
+-- Match the tab kind and owner as well as its ID. Payload IDs can equal process IDs.
+-- Closed process rows and absent payload rows produce dead links.
+-- Cleanup removes only dead links and preserves every Git directory and branch.
+CREATE VIEW worktree_tab_liveness AS
+SELECT
+    t.worktree_id AS worktree_id,
+    t.tab_type AS tab_type,
+    t.tab_id AS tab_id,
+    t.user_id AS user_id,
+    CASE WHEN
+        EXISTS (SELECT 1 FROM tab_locations l
+                WHERE l.tab_type = t.tab_type AND l.tab_id = t.tab_id AND l.user_id = t.user_id)
+    THEN 1 ELSE 0 END AS is_live
+FROM worktree_tabs t;
+
+-- Tab payloads kept E2EE on the worker: everything a FILE or IMAGE tab needs
+-- to resolve WHAT IT SHOWS. The hub never sees these rows; clients fetch them
+-- over WatchWorkerPrivateEvents and GetTabPayload. tab_id is unique within a
+-- user but not across users, so the primary key includes user_id.
+--
+-- user_id therefore stays while workspace_id goes: it is an ID-UNIQUENESS
+-- requirement, not a tenancy one (see worktree_tab_liveness above).
+--
+-- One table for both kinds. A FILE tab's path and an IMAGE tab's message
+-- reference are the same class of secret, they are written, replayed, read and
+-- deleted at exactly the same points in a tab's life, and every reader of the
+-- shared columns (the worktree link, the branch group, the orphan reconciler,
+-- tab_locations) treats them identically. A second table would have to restate
+-- each of those and could then disagree with this one.
+CREATE TABLE worker_tab_payloads (
+    -- CHECK (user_id <> ''): the worker's database has no users table, so the
+    -- hub's REFERENCES users(id) floor cannot reach here. TabPayloadStore
+    -- refuses a blank owner in Go, but a blank row that got in any other way
+    -- would be permanently unclearable -- Get/RevokeRow both refuse an
+    -- unminted owner, and the reconciler's scope check skips it -- while
+    -- worktree_tab_liveness's payload branch (which matches p.user_id = t.user_id
+    -- and relies on '' never matching a real payload row) would start reading
+    -- agent/terminal links as live and leak their worktrees.
+    user_id      TEXT NOT NULL CHECK (user_id <> ''),
+    tab_id       TEXT NOT NULL,
+    -- TabType of the tab this payload belongs to: 3 = FILE, 4 = IMAGE. Stored
+    -- rather than derived from the payload so tab_locations can project it
+    -- without decoding a blob, and so a row whose payload the running binary
+    -- cannot parse still reports which kind of tab it is.
+    --
+    -- The CHECK is the floor the Go enum cannot supply, and it is the same
+    -- defence the user_id CHECK above states. Readers cast this column straight
+    -- to leapmuxv1.TabType, and two of them -- orphan_reconciler's
+    -- newOwnedTabKey and bootstrap's payload-tab filter -- have no default
+    -- case, so an out-of-range row would be keyed against nothing in the hub's
+    -- tab list and reaped as an orphan.
+    tab_type     INTEGER NOT NULL CHECK (tab_type IN (3, 4)),
+    -- The serialized leapmux.v1.TabPayload. Opaque here on purpose: the shared
+    -- columns beside it are exactly what shared code reads, and the kind-
+    -- specific half belongs to the kind. Adding a third tab kind is a proto
+    -- change and no schema change.
+    payload      BLOB NOT NULL,
+    -- The tab's git working directory, and the reason such a tab is a
+    -- first-class git citizen rather than a type shared code routes around.
+    -- agents.working_dir / terminals.working_dir are what every branch-context
+    -- operation resolves a tab through -- last-tab close inspection, the
+    -- sibling-on-this-branch scan, push -- and this column is this tab's entry
+    -- in that same lookup (see getTabWorkingDir).
+    --
+    -- It is the ORIGINATING tab's working dir, forwarded by the client that
+    -- opened this one, not something derived from the payload. A file (or an
+    -- image) is opened from an agent or terminal tab, and the branch group the
+    -- new tab renders in is that tab's; deriving a dir from a file path
+    -- instead would answer for whatever repo the file happens to sit in, which
+    -- is a different question and a different answer whenever the two diverge.
+    -- Writers that have no originating tab (`leapmux control tab open
+    -- --type=file`) fall back to the file's own directory, normalized once at
+    -- write time in TabPayloadStore.Register so every reader can just read the
+    -- column. It is duplicated out of the blob for that reason: SQL reads it.
+    working_dir  TEXT NOT NULL DEFAULT '',
+    -- Mirrors agents.workspace_archived and terminals.workspace_archived, and
+    -- exists for one reason: such a tab is a live reference to its working
+    -- directory, so the quake terminal there ends only when no such tab is
+    -- left. An ARCHIVED tab is not a live reference -- nobody can reach the
+    -- panel from it -- so the count needs the flag, not only the row.
+    --
+    -- The tab owns no process, so unlike the other two tables nothing here
+    -- pauses or stops on the flag. It is read, never acted on.
+    workspace_archived INTEGER NOT NULL DEFAULT 0,
+    created_at   DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    PRIMARY KEY (user_id, tab_id)
+);
+-- The quake reference count reads every payload tab of a set of directories,
+-- through the tab_locations view. Same shape as the agents and terminals
+-- lookups it is unioned with there.
+CREATE INDEX idx_worker_tab_payloads_working_dir ON worker_tab_payloads(working_dir);
+
+-- Provider-neutral to-do rows. Populated incrementally by the worker
+-- output handler in response to Claude TodoWrite/Task*, Codex
+-- turn/plan/updated, and ACP sessionUpdate=plan events so the sidebar
+-- survives page reloads and cross-machine opens. A row is keyed by its seq;
+-- task_id is the provider's own id when it has one (Claude Task* addresses
+-- rows by it) and '' for snapshot-only providers. The registry cache mirrors
+-- the table and resolves a task id to its seq. Snapshot replacements
+-- delete-all-then-insert-all in a single transaction.
+CREATE TABLE agent_todos (
+    agent_id    TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    seq         INTEGER NOT NULL,
+    task_id     TEXT NOT NULL DEFAULT '',
+    content     TEXT NOT NULL,
+    active_form TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    -- A TodoStatus ordinal (PENDING..BLOCKED). UNSPECIFIED (0) is outside the
+    -- CHECK: every row a provider reports carries a real status, so a 0 here is
+    -- an unset field rather than a state, and the CHECK refuses the write.
+    status      INTEGER NOT NULL CHECK (typeof(status) = 'integer') CHECK (status BETWEEN 1 AND 5),
+    updated_at  DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    -- Matches messages.UNIQUE(agent_id, seq) so a `nextSeq` collision
+    -- after restart-on-sparse-seqs (eviction creates holes) fails loudly
+    -- instead of producing duplicate orderings. Also serves as the
+    -- ORDER BY seq index for ListAgentTodosNewestFirst, so no separate index
+    -- is needed.
+    PRIMARY KEY (agent_id, seq)
+);
+-- A provider id identifies at most one row per agent. Snapshot rows without an id
+-- carry '' and may repeat. No query reads through this index, because the
+-- cache resolves a task id to its seq; partial_index_test.go lists it in
+-- unpinned.
+CREATE UNIQUE INDEX idx_agent_todos_task_id ON agent_todos(agent_id, task_id) WHERE task_id <> '';
+
+-- Background-task registry rows. Populated incrementally by the worker output
+-- handler from provider-neutral ProviderServices methods so the sidebar survives
+-- page reloads and cross-machine opens. One registry per ROOT main agent
+-- (owner_agent_id); rows for descendants at any depth live under the root.
+-- row_key is the provider linkage key (Claude task_id, Codex thread id, ACP
+-- toolCallId, etc.). child_agent_id links an openable transcript. The role
+-- identifies its canonical activity row. This is deliberately NOT an FK so the registry row
+-- survives its child row, and whole-tree deletion cascades through the owner.
+-- Same security posture as agent_todos: content lives only in worker SQLite
+-- and travels only over the E2EE WatchEvents channel.
+CREATE TABLE agent_background_tasks (
+    owner_agent_id  TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE, -- ROOT main agent
+    row_key         TEXT NOT NULL,  -- provider linkage key (tool_use id / thread id / session id / task id)
+    seq             INTEGER NOT NULL,
+    kind            INTEGER NOT NULL CHECK (typeof(kind) = 'integer') CHECK (kind BETWEEN 1 AND 3), -- BackgroundTaskKind ordinal (SUBAGENT | SHELL | WORKFLOW)
+    -- BackgroundTaskRole ordinal. The role separates transcript activity from task outcomes.
+    role            INTEGER NOT NULL CHECK (typeof(role) = 'integer') CHECK (role BETWEEN 1 AND 3),
+    child_agent_id  TEXT NOT NULL DEFAULT '', -- transcript link; several outcomes can share a child
+    parent_agent_id TEXT NOT NULL DEFAULT '', -- immediate parent agent id ('' == the owner itself)
+    group_key       TEXT NOT NULL DEFAULT '', -- workflow/phase grouping key
+    group_label     TEXT NOT NULL DEFAULT '', -- human label for the group
+    title           TEXT NOT NULL DEFAULT '',
+    -- 1 when `title` is a verbatim shell command rather than prose. Only the
+    -- provider that hands the command over itself can say so; see the
+    -- title_is_command field on the BackgroundTaskItem proto.
+    title_is_command INTEGER NOT NULL DEFAULT 0,
+    description     TEXT NOT NULL DEFAULT '',
+    -- A BackgroundTaskStatus ordinal. UNSPECIFIED (0) is outside the CHECK, so
+    -- an upsert that forgot to set the status fails the write rather than
+    -- storing a row no reader can classify.
+    --
+    -- The ordinals are ordered: PENDING (1) and RUNNING (2) are working.
+    -- PAUSED (3) is open but idle. SUCCEEDED (4) through
+    -- ENDED_WITH_UNKNOWN_OUTCOME (8) are final.
+    -- Queries bind the lowest final ordinal rather than listing five values.
+    -- TestBackgroundTaskFinalStatusesAreTheTopOfTheRange verifies that this
+    -- split agrees with bgtask.Status.IsFinished for every declared status.
+    status          INTEGER NOT NULL CHECK (typeof(status) = 'integer') CHECK (status BETWEEN 1 AND 8),
+    -- Counts how many times ReviveAgentBackgroundTask reopened this row from a
+    -- final status. Report persistence uses this durable epoch to scope report
+    -- IDs across resumed runs and Worker restarts.
+    revive_count    INTEGER NOT NULL DEFAULT 0 CHECK (revive_count >= 0),
+    created_at      DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    updated_at      DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    ended_at        DATETIME,
+    -- Role TASK_OUTCOME is 1; the enum numbering test checks this constraint.
+    CHECK (child_agent_id <> '' OR role = 1),
+    PRIMARY KEY (owner_agent_id, row_key),
+    UNIQUE (owner_agent_id, seq)
+);
+-- ChildTask=2 and ChildActivity=3 own canonical activity. The enum numbering test checks these ordinals.
+CREATE UNIQUE INDEX idx_agent_background_tasks_canonical_child ON agent_background_tasks(child_agent_id)
+    WHERE child_agent_id <> '' AND role IN (2, 3);
+-- Covering indexes for active background-work queries: root lookup by owner_agent_id
+-- and recursive descendant traversal by parent_agent_id. Non-partial so queries that
+-- bind proto enum ordinals as SQL parameters seek them directly.
+CREATE INDEX idx_agent_background_tasks_owner_status ON agent_background_tasks(owner_agent_id, status);
+CREATE INDEX idx_agent_background_tasks_parent_child_status ON agent_background_tasks(parent_agent_id, child_agent_id, status);
+
+-- Every OPEN tab and the directory its git questions are answered from, as one
+-- relation.
+--
+-- "Where does a tab live" is asked by the branch-sibling scan, and it used to be
+-- asked as three hand-written SELECTs fanned out across three goroutines --
+-- three places to remember the liveness rule, three to remember the owner rule,
+-- and a fourth tab type would have needed a fourth of each. Same reasoning as
+-- worktree_tab_liveness above: one definition of the per-type predicate, not N
+-- that must agree.
+--
+-- user_id is '' for agents and terminals and REAL for payload-backed tabs
+-- (FILE and IMAGE), and that asymmetry is deliberate rather than a placeholder.
+-- It mirrors worktree_tabs.user_id exactly (see worktree_tab_liveness).
+-- Agents and terminals use ID-only primary keys, so their stored identity
+-- needs no owner. Payload rows use (user_id, tab_id), so their stored identity
+-- includes the owner even when the client generates a UUID.
+-- A reader scopes with `(user_id = '' OR user_id = ?)`, and
+-- worker_tab_payloads' own `CHECK (user_id <> '')` is what makes the '' case
+-- provably unable to match a payload-backed row.
+--
+-- Openness differs by type and is encoded here so no reader restates it: agents
+-- and terminals are closed by stamping closed_at, while a payload-backed tab is
+-- HARD DELETED on close, so its presence IS its openness.
+--
+-- The projection covers every payload-backed kind, FILE and IMAGE alike: the
+-- view reads tab_type from the row rather than stating a constant.
+--
+-- workspace_archived rides along so the QUAKE REFERENCE COUNT can read this
+-- one relation too, rather than restating the per-type rule. Quake terminals
+-- live in memory only, so every row in tab_locations is a real tab.
+CREATE VIEW tab_locations AS
+SELECT 1 AS tab_type, id AS tab_id, '' AS user_id, working_dir AS working_dir,
+       workspace_archived AS workspace_archived
+FROM agents WHERE closed_at IS NULL AND parent_agent_id IS NULL
+UNION ALL
+SELECT 2, id, '', working_dir, workspace_archived
+FROM terminals WHERE closed_at IS NULL
+UNION ALL
+SELECT tab_type, tab_id, user_id, working_dir, workspace_archived
+FROM worker_tab_payloads;
+
+-- Pending operations protect resources until Hub publication has a known result.
+CREATE TABLE tab_creations (
+    user_id TEXT NOT NULL CHECK (user_id <> ''),
+    worker_id TEXT NOT NULL CHECK (worker_id <> ''),
+    tab_id TEXT NOT NULL,
+    -- TabType ordinal. TestTabCreationEnumColumnsMatchProto pins the range.
+    tab_type INTEGER NOT NULL CHECK (typeof(tab_type) = 'integer') CHECK (tab_type BETWEEN 1 AND 4),
+    request_hash BLOB NOT NULL CHECK (length(request_hash) = 32),
+    request_payload BLOB NOT NULL,
+    publication_payload BLOB NOT NULL,
+    runtime_payload BLOB NOT NULL,
+    -- A restored terminal must never release a possibly delivered command again.
+    initial_command_claimed BOOLEAN NOT NULL DEFAULT FALSE CHECK (initial_command_claimed IN (0, 1)),
+    -- The checkout selected at creation, retained after the runtime payload is cleared.
+    selected_worktree_identity BLOB,
+    publication_result BLOB NOT NULL DEFAULT X'',
+    -- TabCreationState ordinal. TestTabCreationEnumColumnsMatchProto pins the range.
+    state INTEGER NOT NULL CHECK (typeof(state) = 'integer') CHECK (state BETWEEN 1 AND 6),
+    -- WorktreeAction ordinal. NULL means no cancellation.
+    -- TestTabCreationEnumColumnsMatchProto pins the range.
+    cancel_action INTEGER CHECK (cancel_action IS NULL OR typeof(cancel_action) = 'integer') CHECK (cancel_action BETWEEN 1 AND 2),
+    -- NULL means no checkpoint/result. X'' is a recorded empty close response.
+    cancel_progress_payload BLOB,
+    close_response_payload BLOB,
+    failure_message TEXT NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    PRIMARY KEY (user_id, worker_id, tab_id)
+);
+CREATE INDEX idx_tab_creations_pending ON tab_creations(worker_id, state);
+
+-- One journal per Worker database. The append transaction maintains the counters.
+CREATE TABLE semantic_event_journal (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    worker_id TEXT NOT NULL CHECK (worker_id <> ''),
+    owner_user_id TEXT NOT NULL CHECK (owner_user_id <> ''),
+    journal_id TEXT NOT NULL CHECK (journal_id <> ''),
+    cursor_key BLOB NOT NULL CHECK (length(cursor_key) = 32),
+    dirty INTEGER NOT NULL CHECK (dirty IN (0, 1)),
+    entry_count INTEGER NOT NULL CHECK (entry_count >= 0),
+    payload_bytes INTEGER NOT NULL CHECK (payload_bytes >= 0)
+);
+
+-- A Worker feed keeps its committed position after every entry expires.
+CREATE TABLE semantic_event_feed_heads (
+    -- TabType ordinal. Only Worker-owned agent (1) and terminal (2) tabs
+    -- publish semantic events; file and diff tabs are client-only views.
+    -- TestSemanticEventEnumColumnsMatchProto pins the range.
+    tab_type INTEGER PRIMARY KEY CHECK (typeof(tab_type) = 'integer') CHECK (tab_type BETWEEN 1 AND 2),
+    singleton INTEGER NOT NULL DEFAULT 1 CHECK (singleton = 1) REFERENCES semantic_event_journal(singleton) ON DELETE CASCADE,
+    high_sequence INTEGER NOT NULL CHECK (high_sequence > 0)
+) WITHOUT ROWID;
+
+CREATE TABLE semantic_event_tails (
+    -- TabType ordinal. Worker-owned agent (1) and terminal (2) tabs publish facts.
+    -- TestSemanticEventEnumColumnsMatchProto pins the range.
+    tab_type INTEGER NOT NULL CHECK (typeof(tab_type) = 'integer') CHECK (tab_type BETWEEN 1 AND 2),
+    tab_id TEXT NOT NULL CHECK (tab_id <> ''),
+    tab_stream_id TEXT NOT NULL CHECK (tab_stream_id <> ''),
+    high_sequence INTEGER NOT NULL CHECK (high_sequence >= 0),
+    floor_sequence INTEGER NOT NULL CHECK (floor_sequence >= 0 AND floor_sequence <= high_sequence),
+    last_observed_unix_millis INTEGER NOT NULL,
+    resource_closed BOOLEAN NOT NULL DEFAULT FALSE CHECK (resource_closed IN (0, 1)),
+    final_sequence INTEGER CHECK (final_sequence IS NULL OR (resource_closed AND final_sequence = high_sequence)),
+    PRIMARY KEY (tab_type, tab_id)
+) WITHOUT ROWID;
+CREATE INDEX semantic_event_tail_age_idx ON semantic_event_tails (last_observed_unix_millis, tab_type, tab_id);
+
+-- Mark only an existing history stream. A prior cursor already created its tail.
+-- TestSemanticEventEnumColumnsMatchProto pins the tab_type literals below.
+-- +goose StatementBegin
+CREATE TRIGGER semantic_event_terminal_closed
+AFTER UPDATE OF closed_at ON terminals
+WHEN OLD.closed_at IS NULL AND NEW.closed_at IS NOT NULL
+BEGIN
+    UPDATE semantic_event_tails SET resource_closed = TRUE
+    WHERE tab_type = 2 AND tab_id = NEW.id;
+END;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE TRIGGER semantic_event_agent_closed
+AFTER UPDATE OF closed_at ON agents
+WHEN OLD.closed_at IS NULL AND NEW.closed_at IS NOT NULL
+BEGIN
+    UPDATE semantic_event_tails SET resource_closed = TRUE
+    WHERE tab_type = 1 AND tab_id = NEW.id;
+END;
+-- +goose StatementEnd
+
+CREATE TABLE semantic_event_entries (
+    ingest_order INTEGER PRIMARY KEY AUTOINCREMENT,
+    -- TabType ordinal checked by the parent tail.
+    tab_type INTEGER NOT NULL,
+    tab_id TEXT NOT NULL,
+    sequence INTEGER NOT NULL CHECK (sequence > 0),
+    feed_sequence INTEGER NOT NULL CHECK (feed_sequence > 0),
+    observed_unix_millis INTEGER NOT NULL,
+    fact BLOB NOT NULL,
+    -- SemanticWatchGapReason ordinal. Only UNCLEAN_STOP (2) and SOURCE_LIMIT (3)
+    -- are stored as rows; RETENTION (1) and HISTORY_UNAVAILABLE (4) are derived
+    -- by readers from missing entries. TestSemanticEventEnumColumnsMatchProto pins the range.
+    gap_reason INTEGER CHECK (gap_reason IS NULL OR typeof(gap_reason) = 'integer') CHECK (gap_reason BETWEEN 2 AND 3),
+    CHECK ((gap_reason IS NULL AND length(fact) > 0) OR (gap_reason IS NOT NULL AND length(fact) = 0)),
+    UNIQUE (tab_type, tab_id, sequence),
+    UNIQUE (tab_type, feed_sequence),
+    FOREIGN KEY (tab_type, tab_id) REFERENCES semantic_event_tails(tab_type, tab_id) ON DELETE CASCADE
+);
+CREATE INDEX semantic_event_age_idx ON semantic_event_entries (observed_unix_millis, tab_type, tab_id, sequence);
+
+-- +goose Down
+DROP TRIGGER IF EXISTS semantic_event_agent_closed;
+DROP TRIGGER IF EXISTS semantic_event_terminal_closed;
+DROP TABLE IF EXISTS semantic_event_entries;
+DROP TABLE IF EXISTS semantic_event_feed_heads;
+DROP TABLE IF EXISTS semantic_event_tails;
+DROP TABLE IF EXISTS semantic_event_journal;
+DROP TABLE IF EXISTS tab_creations;
+DROP VIEW IF EXISTS tab_locations;
+DROP TABLE IF EXISTS agent_background_tasks;
+DROP INDEX IF EXISTS idx_agents_spawn_span;
+DROP INDEX IF EXISTS idx_agents_provisional_spawn;
+DROP INDEX IF EXISTS idx_agents_spawned_by;
+DROP INDEX IF EXISTS idx_agents_parent;
+DROP TABLE IF EXISTS agent_todos;
+DROP TABLE IF EXISTS worker_tab_payloads;
+DROP TABLE IF EXISTS terminals;
+DROP VIEW IF EXISTS worktree_tab_liveness;
+DROP TABLE IF EXISTS worktree_tabs;
+DROP TABLE IF EXISTS worktrees;
+DROP VIEW IF EXISTS auto_review_approvals;
+DROP TABLE IF EXISTS auto_review_approval_payloads;
+DROP TABLE IF EXISTS agent_input_queue_attachments;
+DROP TABLE IF EXISTS agent_input_queue_removed;
+DROP TABLE IF EXISTS agent_input_queue_items;
+DROP TABLE IF EXISTS agent_input_queue_state;
+DROP TABLE IF EXISTS agent_turn_ends;
+DROP TABLE IF EXISTS native_agent_reply_items;
+DROP TABLE IF EXISTS native_agent_reply_turns;
+DROP TABLE IF EXISTS native_agent_inputs;
+DROP TABLE IF EXISTS agent_message_retractions;
+DROP VIEW IF EXISTS control_response_answers;
+DROP TABLE IF EXISTS control_response_payloads;
+DROP TABLE IF EXISTS control_deliveries;
+DROP TABLE IF EXISTS control_requests;
+DROP TRIGGER IF EXISTS trg_messages_seq_hwm_update;
+DROP TRIGGER IF EXISTS trg_messages_seq_hwm_insert;
+DROP TABLE IF EXISTS messages;
+DROP TABLE IF EXISTS agents;

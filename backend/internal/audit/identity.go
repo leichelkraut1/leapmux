@@ -31,6 +31,8 @@ var identityComparisonSites = map[string]string{
 	"internal/hub/service.(*WorkspaceService).RenameWorkspace": "TestWorkspaceMutationRefusesZeroOwner",
 	"internal/hub/service.(*WorkspaceService).MoveWorkspace":   "TestWorkspaceMutationRefusesZeroOwner",
 	"internal/hub/service.(*WorkspaceService).replayCreation":  "TestWorkspaceMutationRefusesZeroOwner",
+	// The import tool adds chats only to a workspace of the named owner.
+	"cmd/leapmux-import-legacy.importWorkspace":                "TestImportWorkspace_RefusesAnotherAccount",
 	"internal/worker/service.(*Service).prepareCheckoutPin":    "TestPrivateLocationRefusesZeroOwner",
 	"internal/worker/service.(*Service).ReconcileCheckoutPins": "TestPrivateLocationRefusesZeroOwner",
 	// Recovery accepts only a nonzero row owner matching the delivered Worker identity.

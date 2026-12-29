@@ -123,6 +123,18 @@ func TestOIDC_AuthURL_ForceReauthentication(t *testing.T) {
 	assert.Contains(t, url, "code_challenge_method=S256", "the step-up leg keeps PKCE")
 }
 
+func TestOIDC_AuthURL_SelectAccount(t *testing.T) {
+	t.Parallel()
+	srv, _ := mockOIDCServer(t)
+	p, err := NewOIDCProvider(t.Context(), srv.URL, "test-client", "test-secret", srv.URL+"/callback", nil, ResponseModeQuery)
+	require.NoError(t, err)
+
+	assert.Contains(t, p.AuthURL("state", "verifier", AuthURLOptions{SelectAccount: true}), "prompt=select_account")
+	both := p.AuthURL("state", "verifier", AuthURLOptions{SelectAccount: true, ForceReauthentication: true})
+	assert.Contains(t, both, "prompt=login")
+	assert.NotContains(t, both, "select_account")
+}
+
 func TestOIDC_Exchange_Success(t *testing.T) {
 	srv, _ := mockOIDCServer(t)
 

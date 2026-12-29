@@ -39,6 +39,7 @@ In this table, "the Hub" means everybody who can read its memory, its logs, or i
 | Your passkeys (public part), linked sign-in providers, connected apps, and their permissions | The content of files and diffs |
 | The titles of your workspaces | The titles of tabs, and the names, paths, and branches of your repositories |
 | Your layout: the type, the place, and the Worker of each tab, and the size of tiles and windows | The pages in your browser tabs |
+| Which chats you share, and with whom | What a guest writes in a shared chat |
 | Which view a file tab or an artifact tab shows, such as a diff | Your artifacts and their titles |
 | Your Workers: ID, public keys, IP address, online state, and time of the last connection | The name, the host name, and the operating system of a Worker |
 | That a workspace has a pinned folder, and on which Worker | The path of that folder |
@@ -52,6 +53,7 @@ Workspace titles can reveal more than you expect. Do not put a secret or the nam
 The Worker cannot check who opens a channel. The Hub signs you in and tells the Worker who you are. Encryption therefore gives no protection from these:
 
 - **A compromised or malicious Hub.** It can open its own channel to your Worker in your name, and then read files and run commands. It can also send changed code to your web browser.
+- **A guest of a shared chat.** A person with whom you [share a chat](/docs/self-hosting/people-and-sharing/) reads the whole chat, and can make its agent do everything that the next section describes.
 - **An administrator of the Hub.** An administrator can reset your password and sign in as you, or issue a token for your account.
 - **Your sign-in provider.** Whoever controls your account at GitHub, Google, or another linked provider can sign in as you.
 - **A stolen session or credential.** Somebody who copies the session cookie of your browser, or the credential file of the `leapmux` command, can act as you until you [end that access](/docs/security/end-access/).

@@ -273,6 +273,9 @@ message User {
   // second source of truth for an authorization decision, and the two drifted
   // apart at the first change to either side.
   bool may_elevate_through_a_provider = 11;
+  // True when the hub's policy makes this account a guest: it can use only the
+  // chats shared with it, so the client shows the shared-chats screen.
+  bool shared_only = 12;
 }
 
 message LinkedOAuthProvider {

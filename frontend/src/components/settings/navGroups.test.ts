@@ -26,6 +26,11 @@ describe('the section order (NAV_GROUPS)', () => {
     expect(ids.indexOf('admin-network')).toBe(ids.indexOf('admin-signup') + 1)
   })
 
+  // It needs no unlock, so the sections that an unlock adds all go beneath it.
+  it('leads Administration with People & Sharing', () => {
+    expect(NAV_GROUPS.find(g => g.admin)).toMatchObject({ id: 'admin-people', title: 'People & Sharing' })
+  })
+
   it('gives every group a distinct id', () => {
     expect(new Set(NAV_GROUPS.map(g => g.id)).size).toBe(NAV_GROUPS.length)
   })

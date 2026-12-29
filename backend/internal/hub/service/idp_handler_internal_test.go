@@ -71,6 +71,20 @@ func TestSanitizeRedirectURI(t *testing.T) {
 	}
 }
 
+// A retry from the sign-in page must reach the page that began the sign-in.
+func TestRedirectRefusedSignInKeepsTheDestination(t *testing.T) {
+	t.Parallel()
+	for destination, want := range map[string]string{
+		"":                                     "/login?denied=1",
+		"/oauth/authorize?client_id=x&state=y": "/login?denied=1&redirect=%2Foauth%2Fauthorize%3Fclient_id%3Dx%26state%3Dy",
+	} {
+		rec := httptest.NewRecorder()
+		redirectRefusedSignIn(rec, httptest.NewRequest(http.MethodGet, "/", nil), idpSignInDeniedPath, destination)
+		assert.Equal(t, http.StatusFound, rec.Code)
+		assert.Equal(t, want, rec.Header().Get("Location"))
+	}
+}
+
 // The OAuth callback logs an already-linked user in through its own
 // CreateSession call, which no RPC reaches: the exported route needs a real
 // token exchange with an identity provider. Calling the login step directly is
@@ -419,7 +433,7 @@ func TestBeginOAuthFlowFormPostUsesSecureCookieForHTTPSPublicURL(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "http://hub.internal/auth/idp/apple/login", nil)
 	provider := stubFormPostProvider{Provider: huboauth.NewGitHubProvider("cid", "secret", "https://hub.example.com/auth/idp/apple/callback", nil)}
-	h.beginOAuthFlow(rec, req, "apple", provider, OAuthStatePurposeLogin, "")
+	h.beginOAuthFlow(rec, req, &store.OAuthProvider{ID: "apple"}, provider, OAuthStatePurposeLogin, "")
 
 	require.Equal(t, http.StatusFound, rec.Code)
 	cookies := rec.Result().Cookies()
@@ -427,6 +441,48 @@ func TestBeginOAuthFlowFormPostUsesSecureCookieForHTTPSPublicURL(t *testing.T) {
 	assert.Equal(t, http.SameSiteNoneMode, cookies[0].SameSite)
 	assert.True(t, cookies[0].Secure)
 	assert.True(t, strings.HasPrefix(cookies[0].Name, "__Host-"), "https public_url must emit __Host- SameSite=None; Secure cookie")
+}
+
+// optionsProvider records the options of the last authorization request.
+type optionsProvider struct {
+	huboauth.Provider
+	options huboauth.AuthURLOptions
+}
+
+func (p *optionsProvider) AuthURL(_, _ string, options huboauth.AuthURLOptions) string {
+	p.options = options
+	return "https://idp.example.com/authorize"
+}
+
+// The configuration here names no provider id, as after a start without .env.
+func TestBeginOAuthFlowShowsTheAccountChooserForGoogleUnderAnyID(t *testing.T) {
+	t.Parallel()
+	st := hubtestutil.OpenTestStore(t)
+	set := settings.NewManager(st, settings.CoreDescriptors())
+	require.NoError(t, set.Load(t.Context()))
+	h := NewIdPHandler(IdPHandlerDeps{
+		SessionHasher: hubtestutil.TestSecretHasher(), Store: st, Config: &config.Config{}, Settings: set,
+		Lifecycle: auth.NewCredentialLifecycleEffects(nil, nil, nil),
+	})
+	for _, tc := range []struct {
+		row     store.OAuthProvider
+		purpose OAuthStatePurpose
+		want    bool
+	}{
+		{store.OAuthProvider{ID: "earlier-id", IssuerURL: "https://accounts.google.com"}, OAuthStatePurposeLogin, true},
+		{store.OAuthProvider{ID: "earlier-id", IssuerURL: "https://accounts.google.com"}, OAuthStatePurposeReauth, false},
+		{store.OAuthProvider{ID: "earlier-id", IssuerURL: "https://idp.example.com"}, OAuthStatePurposeLogin, false},
+	} {
+		sessionID := ""
+		if tc.purpose == OAuthStatePurposeReauth {
+			sessionID = "session"
+		}
+		provider := &optionsProvider{Provider: huboauth.NewGitHubProvider("cid", "secret", "https://hub.example.com/callback", nil)}
+		rec := httptest.NewRecorder()
+		h.beginOAuthFlow(rec, httptest.NewRequest(http.MethodGet, "/auth/idp/earlier-id/login", nil), &tc.row, provider, tc.purpose, sessionID)
+		require.Equal(t, http.StatusFound, rec.Code)
+		assert.Equal(t, tc.want, provider.options.SelectAccount, "%s %v", tc.row.IssuerURL, tc.purpose)
+	}
 }
 
 func TestBuildProviderFlightKeySeparatesGenerations(t *testing.T) {

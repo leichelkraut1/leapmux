@@ -1,4 +1,5 @@
 import type { SettingRowModel } from '../types'
+import { isSoloMode } from '~/lib/systemInfo'
 import { CUSTOM_EDITOR_OWNS_ITS_VALUE } from './bindings'
 
 /**
@@ -13,6 +14,27 @@ import { CUSTOM_EDITOR_OWNS_ITS_VALUE } from './bindings'
  * other row while the user groups never see it.
  */
 export const ADMIN_ROWS: readonly SettingRowModel[] = [
+  {
+    descriptor: {
+      id: 'people.sharing',
+      category: 'people',
+      label: 'People and shared chats',
+      help: 'People can run commands on the PC where a shared chat runs, and see its whole conversation.',
+      keywords: [
+        'invite',
+        'share',
+        'guest',
+        'user',
+        'email',
+        'access',
+      ],
+      // Not `hub`: the Hub asks for no second sign-in here.
+      scope: 'account',
+      control: { kind: 'custom', id: 'peopleSharing' },
+      hidden: isSoloMode,
+    },
+    binding: CUSTOM_EDITOR_OWNS_ITS_VALUE,
+  },
   {
     descriptor: {
       id: 'apps.hubWideRegistrations',

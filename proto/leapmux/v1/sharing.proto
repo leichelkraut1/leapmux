@@ -1,0 +1,94 @@
+syntax = "proto3";
+package leapmux.v1;
+
+import "leapmux/v1/access.proto";
+
+// SharingService manages who may sign in and which chats each person may use.
+//
+// Every method is SCOPE_NEVER: the handlers demand a browser session, so no app
+// or agent token can add a person or share a chat.
+//
+// The service sits outside the Admin* prefix on purpose. That prefix demands a
+// recent second sign-in, and sharing does not. The handlers of the first four
+// methods require an administrator themselves.
+service SharingService {
+  option (leapmux.v1.host) = SERVICE_HOST_HUB;
+  // List every account and the chats on the caller's own Workers that each one
+  // may use.
+  rpc ListPeople(ListPeopleRequest) returns (ListPeopleResponse) {
+    option (leapmux.v1.access) = { scope: SCOPE_NEVER };
+  }
+  // Let the holder of an email address sign in. An existing non-administrator
+  // account with this verified address is returned unchanged.
+  rpc AddPerson(AddPersonRequest) returns (AddPersonResponse) {
+    option (leapmux.v1.access) = { scope: SCOPE_NEVER };
+  }
+  // Delete a person's account and end all of their access at once.
+  rpc RemovePerson(RemovePersonRequest) returns (RemovePersonResponse) {
+    option (leapmux.v1.access) = { scope: SCOPE_NEVER };
+  }
+  // Share one chat on the caller's own Worker with a person, or stop sharing it.
+  rpc SetChatAccess(SetChatAccessRequest) returns (SetChatAccessResponse) {
+    option (leapmux.v1.access) = { scope: SCOPE_NEVER };
+  }
+  // List the chats shared with the caller.
+  rpc ListMySharedChats(ListMySharedChatsRequest) returns (ListMySharedChatsResponse) {
+    option (leapmux.v1.access) = { scope: SCOPE_NEVER };
+  }
+}
+
+message SharingPerson {
+  string user_id = 1;
+  string email = 2;
+  bool is_admin = 3;
+  // True when a sign-in provider is linked to the account.
+  bool has_signed_in = 4;
+  // The chats this person may use on the CALLER's Workers. Chats that another
+  // administrator shared are left out.
+  repeated string agent_ids = 5;
+  // False when nobody proved the address. No chat can be shared with such an
+  // account.
+  bool email_verified = 6;
+}
+
+message ListPeopleRequest {}
+
+message ListPeopleResponse {
+  repeated SharingPerson people = 1;
+}
+
+message AddPersonRequest {
+  string email = 1;
+}
+
+message AddPersonResponse {
+  SharingPerson person = 1;
+}
+
+message RemovePersonRequest {
+  string user_id = 1;
+}
+
+message RemovePersonResponse {}
+
+message SetChatAccessRequest {
+  string user_id = 1;
+  string worker_id = 2;
+  // The root chat. A subagent cannot be shared on its own.
+  string agent_id = 3;
+  bool allowed = 4;
+}
+
+message SetChatAccessResponse {}
+
+message SharedChat {
+  string agent_id = 1;
+  string worker_id = 2;
+  bool worker_online = 3;
+}
+
+message ListMySharedChatsRequest {}
+
+message ListMySharedChatsResponse {
+  repeated SharedChat chats = 1;
+}

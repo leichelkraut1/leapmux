@@ -105,3 +105,43 @@ func TestHandleOpen_GivesEveryCallerTheRelayWorker(t *testing.T) {
 		})
 	}
 }
+
+// The chats that the Hub names for a guest reach every caller of the channel. A relay
+// carries the owner's own agents, so a channel that claims to be both is refused.
+func TestHandleOpen_SharedChats(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		relay   string
+		shared  []string
+		refused bool
+	}{
+		"a guest":                    {shared: []string{"chat-1", "chat-2"}},
+		"the owner":                  {},
+		"a relay with shared chats":  {relay: "worker-A", shared: []string{"chat-1"}, refused: true},
+		"a relay without any shares": {relay: "worker-A"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			mgr, ck, _ := setupTestManagerWith(t, 0, 0)
+			_, msg1, err := startTestHandshake(t, ck)
+			require.NoError(t, err)
+			resp := mgr.HandleOpen(&leapmuxv1.ChannelOpenRequest{
+				ChannelId:        "ch-shared",
+				UserId:           "user-1",
+				HandshakePayload: msg1,
+				MaxMessageSize:   uint64(contracts.MaxMessageSize),
+				GrantedScopes:    testChannelGrant,
+				RelayWorkerId:    tc.relay,
+				SharedAgentIds:   tc.shared,
+			})
+			sess, ok := mgr.getSession("ch-shared")
+			require.Equal(t, !tc.refused, ok)
+			if tc.refused {
+				assert.NotEmpty(t, resp.GetError())
+				return
+			}
+			require.Empty(t, resp.GetError())
+			assert.Equal(t, tc.shared, sess.Caller().SharedAgents)
+		})
+	}
+}

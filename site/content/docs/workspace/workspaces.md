@@ -7,7 +7,7 @@ weight: 1
 
 A **workspace** holds the tabs of one piece of work, such as a feature or a bug fix. This page shows how to create a workspace, how to find a tab in it, and how to put old work away.
 
-You look at one workspace at a time. The agents and terminals of your other workspaces continue to run. A workspace belongs to your account, and you cannot share it with another person.
+You look at one workspace at a time. The agents and terminals of your other workspaces continue to run. A workspace belongs to your account, and you cannot share it with another person. An administrator can [share single chats](/docs/self-hosting/people-and-sharing/).
 
 ## Create a workspace
 

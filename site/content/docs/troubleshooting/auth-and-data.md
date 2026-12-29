@@ -35,7 +35,7 @@ The page "Welcome to LeapMux" means that the Hub has no account.
 The sign-in page has no **Sign Up** link, or the page says "Sign-up disabled". Sign-up is off by default. The administrator does one of these:
 
 - Create an account for you: `leapmux admin user create <username>`.
-- Open sign-up for everybody: `leapmux admin settings set signup_enabled true`.
+- Open sign-up for everybody: `leapmux admin settings set signup_enabled true`. This has no effect while the setting `invited_people_only` is on.
 
 ## LeapMux shows only "Verify Your Email"
 
@@ -89,7 +89,7 @@ If you lost the device with your only passkey, use **Can't sign in?** on the sig
 | What you see | Fix |
 | --- | --- |
 | The button of the provider is missing | The administrator checks `leapmux admin idp list`. The provider can be disabled, or nobody added it. |
-| `sign-up is disabled; no existing account linked to this identity` | You have no account that belongs to this identity. The administrator [creates or links one](/docs/self-hosting/sign-in-providers/#if-something-goes-wrong). |
+| `This account does not have access. Ask the administrator to add your email.` | No LeapMux account belongs to the account that you chose at the provider. Choose another one, or ask the administrator to [add your address](/docs/self-hosting/sign-in-providers/#if-something-goes-wrong). |
 | `invalid or expired signup token` on **Complete Sign Up** | You have five minutes to choose a username. Start again from the sign-in page. |
 | `a different browser started this sign-in` | Finish the sign-in in the browser in which you started it. |
 | An error page of the provider about the redirect address | The administrator corrects [the callback address](/docs/self-hosting/sign-in-providers/#the-provider-shows-an-error-about-the-redirect-address). |

@@ -151,6 +151,8 @@ export interface AgentEditorPanelProps {
   onControlAnswerGroup?: ControlAnswerGroupHandler
   /** Single dispatcher for all settings panel changes (model/effort/permissionMode/optionGroup). */
   onSettingChange?: ProviderSettingChangeHandler
+  /** Hide settings, permission presets, scheduling and login recovery, which only the owner can use. */
+  guest?: boolean
   restartAction?: AgentRestartAction | undefined
   /**
    * Requests interruption and settles after the owner reports any delivery
@@ -548,7 +550,10 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
   // menu item cannot diverge in what they switch.
   //
   // The Worker publishes the presets of the agent's provider with the agent.
-  const providerPresets = createMemo(() => permissionPresetsFromProto(props.agent?.permissionPresets))
+  // A guest gets none, so a plan approval by a guest states no permission mode.
+  const providerPresets = createMemo(() => permissionPresetsFromProto(props.guest
+    ? undefined
+    : props.agent?.permissionPresets))
   const permissionPresets = createMemo<PermissionPresetController | undefined>(() => {
     const usable = usablePresets(providerPresets(), props.agent?.optionGroups)
     // The preset the session already has on. A control request's pill group
@@ -1063,6 +1068,7 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
         <AgentInputQueuePauseBanner
           recoveryRequired={queueControlsShown() && recoveryRequired()}
           providerLabel={currentProviderLabel()}
+          hideRecover={props.guest}
           onRecover={validRecovery(props.inputQueue?.processRecovery) && props.onRecoverInputProcess
             ? openInputRecovery
             : undefined}
@@ -1286,7 +1292,9 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
             // remain adjustable); "Attach file" follows `attachmentRefusal()`.
             <ComposerPlusMenu
               restartAction={props.restartAction}
-              optionGroups={props.agent?.optionGroups}
+              optionGroups={props.guest
+                ? undefined
+                : props.agent?.optionGroups}
               optionValues={currentOptionValues()}
               onAttachFile={openFileDialog}
               workingTree={workingTree()}
@@ -1387,9 +1395,7 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
                   layout: 'corner' as const,
                   node: () => (
                     <div class={styles.actionCluster} data-testid="composer-actions">
-                      <Show when={queueControlsShown() && !recoveryRequired()}>
-                        <AgentInputQueuePauseButton paused={queuePaused()} busy={pauseInFlight()} onToggle={toggleInputQueuePause} />
-                      </Show>
+                      {/* First: the row is aligned to its end, so a button that comes and goes here moves no other. */}
                       <Show when={ctrl.showInterrupt()}>
                         {/*
                           The tooltip is the ONLY name this button has below
@@ -1422,6 +1428,9 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
                           </button>
                         </Tooltip>
                       </Show>
+                      <Show when={queueControlsShown() && !recoveryRequired()}>
+                        <AgentInputQueuePauseButton paused={queuePaused()} busy={pauseInFlight()} onToggle={toggleInputQueuePause} />
+                      </Show>
                       {/*
                         A paused queue does not drain, so this press parks the
                         message rather than delivering it. The button says so at
@@ -1441,7 +1450,7 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
                         composer and while an enqueue or update is in flight,
                         so a schedule cannot change under a queued send.
                       */}
-                      <Show when={queueEdit.attachmentDraftKey()} keyed>
+                      <Show when={!props.guest && queueEdit.attachmentDraftKey()} keyed>
                         {draftKey => (
                           <ComposerScheduleControl
                             value={scheduleDraft()}
@@ -1505,8 +1514,8 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
           {...(props.branchDisabledReason !== undefined
             ? { branchDisabledReason: props.branchDisabledReason }
             : {})}
-          {...(props.disabledReason !== undefined
-            ? { disabledReason: props.disabledReason }
+          {...(props.disabledReason !== undefined || props.guest
+            ? { disabledReason: props.disabledReason ?? 'Only the owner of this chat can change its settings.' }
             : {})}
           {...(info.showInfoTrigger()
             ? { infoTrigger: renderAgentInfoTrigger }

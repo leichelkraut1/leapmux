@@ -7,7 +7,7 @@ weight: 11
 
 This page shows the common tasks of an administrator. All of them use `leapmux admin`, which works on a running Hub from any computer.
 
-The app has a part of these tasks: **Preferences → Administration** changes the settings of the Hub and its [Hub-wide apps](/docs/self-hosting/app-authorization/). Accounts, sessions, Workers of other people, tokens, and sign-in providers need the commands on this page.
+The app has a part of these tasks: **Preferences → Administration** changes the settings of the Hub and its [Hub-wide apps](/docs/self-hosting/app-authorization/), and [adds and removes people](/docs/self-hosting/people-and-sharing/). Other changes of accounts, sessions, Workers of other people, tokens, and sign-in providers need the commands on this page.
 
 If the Hub does not start, or if no administrator can sign in, use [Recover Access](/docs/self-hosting/recover/) instead. To get the first administrator on a new Hub, see [Create the first administrator](/docs/self-hosting/recover/#create-the-first-administrator).
 

@@ -299,6 +299,7 @@ The **Administration** categories change the Hub, which is the server part of Le
 
 Which category you need depends on your task:
 
+- To invite people and share chats with them, use **People & Sharing**. It needs no unlock, and it does not exist in solo mode. See [People and Sharing](/docs/self-hosting/people-and-sharing/).
 - To open LeapMux on your phone, you need only **Network Access**. See [Use a Phone or Another Computer](/docs/machines/phone-and-other-devices/).
 - For all other categories, see [Configuration](/docs/self-hosting/configuration/).
 

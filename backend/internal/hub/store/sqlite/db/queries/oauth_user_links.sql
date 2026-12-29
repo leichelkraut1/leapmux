@@ -15,6 +15,9 @@ DELETE FROM oauth_user_links WHERE user_id = ? AND provider_id = ?;
 -- name: DeleteOAuthUserLinksByProvider :exec
 DELETE FROM oauth_user_links WHERE provider_id = ?;
 
+-- name: DeleteOAuthUserLinksByUser :exec
+DELETE FROM oauth_user_links WHERE user_id = ?;
+
 -- CountUsersOrphanedByProvider counts the live accounts whose ONLY login
 -- method is a link to this provider: no password set, and no link to any
 -- other provider. Removing the provider row cascades every link away, so

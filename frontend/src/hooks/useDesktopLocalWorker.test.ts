@@ -49,7 +49,7 @@ vi.mock('~/api/platformBridge', () => ({
 
 const authMocks = vi.hoisted(() => ({
   loading: (): boolean => false,
-  user: () => null as { id: string } | null,
+  user: () => null as { id: string, sharedOnly?: boolean } | null,
   workerTrustScope: () => ({
     userId: null,
     storageAccount: null,
@@ -82,6 +82,23 @@ beforeEach(() => {
 })
 
 describe('useDesktopLocalWorker', () => {
+  it('leaves the account of a guest alone', async () => {
+    authMocks.loading = () => false
+    authMocks.user = () => ({ id: 'guest', sharedOnly: true })
+    authMocks.workerTrustScope = () => ({
+      userId: 'guest',
+      storageAccount: storageAccountFor(TEST_HUB, 'guest'),
+      generation: 1,
+      signal: new AbortController().signal,
+    } as WorkerTrustScope)
+    await createRoot(async (dispose) => {
+      useDesktopLocalWorker()
+      await settle()
+      dispose()
+    })
+    expect(mockReconcile).not.toHaveBeenCalled()
+  })
+
   it('never calls reconcileLocalWorker before auth.user is adopted and calls it once adopted', async () => {
     const [loading, setLoading] = createSignal(true)
     const [user, setUser] = createSignal<{ id: string } | null>(null)

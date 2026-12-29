@@ -865,6 +865,12 @@ func registerAgentInputQueueHandlers(d ownerOnlyRegistrar, svc *Service) {
 
 	registerAgentGuardedByID(d, leapmuxv1connect.WorkerAgentInputServiceUpdateQueuedAgentInputProcedure, dispatchPlain,
 		func(_ context.Context, caller channel.Caller, r *leapmuxv1.UpdateQueuedAgentInputRequest, sender channel.ResponseWriter) {
+			if scheduled, err := svc.guestEditKeepsSchedule(bgCtx(), caller, r); sendQueueError(sender, err) {
+				return
+			} else if scheduled {
+				sendPermissionDenied(sender, "only the owner can edit a scheduled message")
+				return
+			}
 			schedule := inputqueue.KeepSchedule()
 			if r.ScheduledAt != nil {
 				scheduledAt, err := parseQueueSchedule(r.GetScheduledAt())

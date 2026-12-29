@@ -59,7 +59,7 @@ Two more words describe parts of the window. The **launcher** is the form that o
 
 Agents, terminals, and files belong to one Worker, which you select when you open the tab. You can use them only while that Worker runs and is connected.
 
-A workspace belongs to one account. Other people on the same Hub cannot open it, and no setting shares it.
+A workspace belongs to one account. Other people on the same Hub cannot open it, and no setting shares it. An administrator can [share single chats](/docs/self-hosting/people-and-sharing/).
 
 ## Where your data lives
 

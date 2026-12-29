@@ -7,6 +7,8 @@ weight: 9
 
 This page shows how to add a provider, such as GitHub or your company account, so that people sign in to your Hub without a LeapMux password. Solo mode has one account and no providers.
 
+To let only people that you invite sign in with Google, and to share single chats with them, follow [People and Sharing](/docs/self-hosting/people-and-sharing/) instead.
+
 ## Before you start
 
 - The Hub has an address with HTTPS, and the setting `public_url` holds that address. The provider sends people back to it. See [Reverse Proxy](/docs/self-hosting/reverse-proxy/).
@@ -164,17 +166,21 @@ curl https://login.example.com/.well-known/openid-configuration
 
 For Google and Apple, leave out `--issuer-url`.
 
-### The page says "sign-up is disabled; no existing account linked to this identity"
+### The page says "This account does not have access"
 
 No account has the verified email address of this person, and sign-up is closed. Do one of these. For the last two, the provider needs `--trust-email=true`, and the Hub then links the account at the next sign-in.
 
-- **For every new person:** Open sign-up with `leapmux admin settings set signup_enabled true`.
-- **For one new person:** Create an account with `leapmux admin user create <username> --email <address> --email-verified`.
+- **For every new person:** Open sign-up with `leapmux admin settings set signup_enabled true`. This has no effect while `invited_people_only` is on.
+- **For one new person:** Add the address under **Preferences → Administration → People & Sharing**, or create an account with `leapmux admin user create <username> --email <address> --email-verified`.
 - **For an account without an email address,** such as the first administrator from `leapmux recover create-admin`: Add the address with `leapmux admin user update <user> --email <address> --email-verified true`.
 
-### The page says that the provider did not return an email address
+### The page says "The sign-in provider did not confirm an email address"
 
 The scope for the email address is missing, or the provider does not report a verified address for this person. Keep `user:email` for GitHub, and `openid email` for the other types. An OpenID Connect provider must also send the claim `email_verified` with the value `true`.
+
+### The page says "Your email is already linked to another account of this provider"
+
+A LeapMux account holds one identity of each provider, and this one already has another. Sign in with the first account of the provider. If it no longer exists, remove the person under **Preferences → Administration → People & Sharing**, and add the address again. This also ends the person's chat shares, so select the chats again.
 
 ### Sign in with Apple stopped after some months
 

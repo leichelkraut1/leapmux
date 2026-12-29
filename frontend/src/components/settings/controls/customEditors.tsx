@@ -8,6 +8,7 @@ import { AccountPassword } from '../account/AccountPassword'
 import { AccountProfile } from '../account/AccountProfile'
 import { AccountSessions } from '../account/AccountSessions'
 import { AppRegistrations } from '../account/AppRegistrations'
+import { PeopleSharing } from '../account/PeopleSharing'
 import { AgentsControl } from '../agents/AgentsControl'
 import { LocalWorkerCallsSettingRow } from '../desktop/LocalWorkerCallsSettingRow'
 import { LocalWorkerSettingRow } from '../desktop/LocalWorkerSettingRow'
@@ -95,6 +96,8 @@ export const CUSTOM_EDITORS: Record<CustomEditorId, CustomEditorComponent> = {
    * appends for administrators; the account side above never renders it.
    */
   hubWideAppRegistrations: HubWideAppRegistrations,
+  /** Who can sign in, and which chats each person can use. */
+  peopleSharing: PeopleSharing,
   keyPins: KeyPinsControl,
   /**
    * Which addresses this hub answers on, and the password that guards them.

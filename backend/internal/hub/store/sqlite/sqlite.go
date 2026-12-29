@@ -121,6 +121,9 @@ func (s *sqliteStore) OAuthProviders() store.OAuthProviderStore {
 func (s *sqliteStore) OAuthUserLinks() store.OAuthUserLinkStore {
 	return &oauthUserLinkStore{conn: s.conn}
 }
+func (s *sqliteStore) ChatShares() store.ChatShareStore {
+	return &chatShareStore{conn: s.conn}
+}
 func (s *sqliteStore) PasskeyCredentials() store.PasskeyCredentialStore {
 	return &passkeyCredentialStore{conn: s.conn}
 }

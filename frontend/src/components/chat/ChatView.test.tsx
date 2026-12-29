@@ -2056,6 +2056,16 @@ describe('ChatView', () => {
     expect(screen.getByText('Send a message to start')).toBeInTheDocument()
   })
 
+  it('does not call a chat new while its Worker is offline', () => {
+    render(() => (
+      <PreferencesProvider>
+        <ChatView messages={[]} agentLifecycle={{ workerOffline: true }} />
+      </PreferencesProvider>
+    ))
+    expect(screen.queryByText('Send a message to start')).not.toBeInTheDocument()
+    expect(screen.getByText(/The PC of this chat is offline/)).toBeInTheDocument()
+  })
+
   it('does not resolve the save callback prop while its owner disposes', () => {
     const onSaveViewportScroll = vi.fn()
     let disposalStarted = false

@@ -45,7 +45,7 @@ Everybody connects to the proxy, also the Workers. A Worker needs no open port, 
 
 ## People
 
-- [ ] **Accounts:** You decided how people get an account. Sign-up is off by default. [Create accounts yourself](/docs/self-hosting/admin-cli/), use [a sign-in provider](/docs/self-hosting/sign-in-providers/), or turn on **Open sign-up** in **Preferences → Administration → Sign-Up & Access**.
+- [ ] **Accounts:** You decided how people get an account. Sign-up is off by default. [Create accounts yourself](/docs/self-hosting/admin-cli/), use [a sign-in provider](/docs/self-hosting/sign-in-providers/), [invite guests](/docs/self-hosting/people-and-sharing/), or turn on **Open sign-up** in **Preferences → Administration → Sign-Up & Access**.
 - [ ] **Second administrator:** `leapmux admin user grant-admin <user>` gives a second person access, in case the first one is not available.
 - [ ] **Email:** If people must be able to recover a lost password themselves, the Hub is set up to send email. Set **SMTP relay** in **Preferences → Administration → Email (SMTP)**.
 - [ ] **Security:** You read the [checklist for administrators](/docs/security/authentication/) and [what the Hub can see](/docs/security/trust-model/).

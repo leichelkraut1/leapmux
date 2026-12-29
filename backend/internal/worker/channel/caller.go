@@ -77,6 +77,11 @@ type Caller struct {
 	// other caller. Only such a caller may state a CallSource (see
 	// withSource).
 	RelayWorkerID string
+	// SharedAgents are the root chats that a caller who does NOT own this Worker
+	// may use, as the Hub announced them at the handshake
+	// (ChannelOpenRequest.shared_agent_ids). Empty for every other caller, and an
+	// empty list gives a caller who is not the owner nothing.
+	SharedAgents []string
 	// ControlLaunchID identifies the Worker-owned IPC resource for one active
 	// agent or workspace terminal tab launch. Quake terminals and direct E2EE
 	// callers never receive it.
@@ -228,6 +233,11 @@ func (c Caller) IsLiveDirectAccount() bool {
 		c.SourceTabID == "" &&
 		c.ChannelLifetime != nil &&
 		c.ChannelLifetime.Err() == nil
+}
+
+// IsSharedAgent reports whether the Hub named rootID as a chat shared with this caller.
+func (c Caller) IsSharedAgent(rootID string) bool {
+	return rootID != "" && slices.Contains(c.SharedAgents, rootID)
 }
 
 // Allows reports whether this caller's grant reaches one scope.

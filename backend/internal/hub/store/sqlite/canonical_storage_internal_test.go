@@ -219,6 +219,13 @@ func TestAllDatetimeColumnsStoreCanonicalLayout(t *testing.T) {
 		ProviderSubject: "canon-subject",
 	}))
 
+	// chat_shares.created_at via its column DEFAULT.
+	require.NoError(t, st.ChatShares().Create(ctx, store.CreateChatShareParams{
+		UserID:   userid.MustNew(user.ID),
+		WorkerID: worker.ID,
+		AgentID:  "canon-agent",
+	}))
+
 	// hub_settings.updated_at via its column DEFAULT on the settings upsert
 	// (the table that absorbed the old captcha_config and rate_limit_config
 	// rows); one plain row suffices, the layout contract is the column's.

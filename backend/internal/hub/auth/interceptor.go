@@ -188,7 +188,7 @@ func cloneUserInfoWithGeneration(u *UserInfo, gen uint64) *UserInfo {
 }
 
 // Policy is the auth-relevant settings snapshot, supplied as a closure so
-// the interceptor re-resolves it per use: these three values are
+// the interceptor re-resolves it per use: these values are
 // DB-backed runtime settings now, and a change must apply to the next
 // request without a restart.
 type Policy struct {
@@ -202,6 +202,9 @@ type Policy struct {
 	// user's last request. Zero or less falls back to
 	// DefaultSessionDuration.
 	SessionDuration time.Duration
+	// NonAdminsAreGuests limits every account that is not an administrator to
+	// the chats that are shared with it.
+	NonAdminsAreGuests bool
 }
 
 // PolicyFromSettings resolves the settings-backed Policy fields from a
@@ -213,6 +216,7 @@ func PolicyFromSettings(ctx context.Context, snap *settings.Snapshot) Policy {
 		SecureCookies:             settings.SecureCookiesFor(ctx, snap),
 		EmailVerificationRequired: settings.EmailVerificationEffective(snap),
 		SessionDuration:           settings.SessionDuration(snap),
+		NonAdminsAreGuests:        settings.KeyInvitedPeopleOnly.Of(snap),
 	}
 }
 
@@ -969,6 +973,7 @@ func (a *authInterceptor) wrap(next connect.ServerFunc) connect.ServerFunc {
 			info = &connect.CallInfo{}
 		}
 		p := a.currentPolicy(ctx)
+		ctx = withPolicy(ctx, p)
 		ctx, refresh, err := a.authenticate(ctx, spec.Procedure, info.RequestHeader().Get("Cookie"), info.RequestHeader().Get("Authorization"), p)
 		// Write the slide before the handler runs, not after. A stream's
 		// response header goes out with its first message, long before the
@@ -1092,8 +1097,9 @@ func (a *authInterceptor) authenticate(ctx context.Context, procedure, cookieHea
 //  2. Email verification. An unverified account reaches almost nothing, and
 //     the allowlist that clears it is a property of the account rather than
 //     of the credential.
-//  3. The admin gate, last, because it is the one that reads IsAdmin -- so a
-//     caller that fails an earlier rung never learns it.
+//  3. The admin gate, after both, because it reads IsAdmin -- so a caller that
+//     fails an earlier rung never learns it.
+//  4. The guest gate, which refuses a guest everything outside its short list.
 func (a *authInterceptor) authorize(procedure string, userInfo *UserInfo, p Policy) error {
 	if err := enforceScope(procedure, userInfo); err != nil {
 		return err
@@ -1101,7 +1107,10 @@ func (a *authInterceptor) authorize(procedure string, userInfo *UserInfo, p Poli
 	if err := a.enforceEmailVerification(procedure, userInfo, p); err != nil {
 		return err
 	}
-	return enforceAdmin(procedure, userInfo, time.Now())
+	if err := enforceAdmin(procedure, userInfo, time.Now()); err != nil {
+		return err
+	}
+	return enforceGuest(procedure, userInfo, p)
 }
 
 // currentPolicy resolves the settings-backed auth policy once per

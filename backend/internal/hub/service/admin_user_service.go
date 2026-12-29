@@ -596,56 +596,23 @@ func (s *AdminUserService) DeleteUser(ctx context.Context, req *leapmuxv1.Delete
 	if err != nil {
 		return nil, err
 	}
-	if user.IsAdmin && !req.GetForce() {
-		return nil, connect.Errorf(connect.CodeInvalidArgument,
+	var adminRefusal error
+	if !req.GetForce() {
+		adminRefusal = connect.Errorf(connect.CodeInvalidArgument,
 			"user %q is an admin; pass force to confirm deletion", user.Username)
+	}
+	if user.IsAdmin && adminRefusal != nil {
+		return nil, adminRefusal
 	}
 	delUID, err := mintRowUserID(user.ID)
 	if err != nil {
 		return nil, err
 	}
-	var workerIDs []string
-	var committedGeneration int64
+	var removed removedUser
 	err = commitUnderElevation(ctx, s.store, actor, s.now, func(tx store.Store) error {
-		isAdmin, err := tx.Users().LockForRemoval(ctx, user.ID)
-		if err != nil {
-			return err
-		}
-		if isAdmin && !req.GetForce() {
-			return connect.Errorf(connect.CodeInvalidArgument,
-				"user %q is an admin; pass force to confirm deletion", user.Username)
-		}
-		// Registration holds this same owner lock. Collect before deleting,
-		// through this transaction, so every worker deleted here is told to
-		// stop. Replace the snapshot on each transaction attempt.
-		workerIDs, err = liveWorkerIDs(ctx, tx, delUID)
-		if err != nil {
-			return err
-		}
-		if err := tx.Workers().MarkAllDeletedByUser(ctx, delUID); err != nil {
-			return fmt.Errorf("mark workers deleted: %w", err)
-		}
-		if err := tx.Workspaces().SoftDeleteAllByUser(ctx, delUID); err != nil {
-			return fmt.Errorf("soft-delete workspaces: %w", err)
-		}
-		// User deletion implies every credential the user had dies with
-		// it. The teardown must run BEFORE the soft-delete below:
-		// LockUserAuthState filters `deleted_at IS NULL`, so a revoke
-		// that ran after tx.Users().Delete would abort the transaction
-		// and lose the cross-process teardown. store.RevokeUserTokens
-		// states the rule.
-		if _, _, committedGeneration, err = RevokeCredentialsAfterRotation(ctx, tx, delUID, false); err != nil {
-			return err
-		}
-		// Soft-delete does not CASCADE; clear passkey state now so
-		// credential_id uniqueness and encrypted material do not linger.
-		if err := RevokePasskeyAuthState(ctx, tx, user.ID); err != nil {
-			return err
-		}
-		if err := tx.Users().Delete(ctx, user.ID); err != nil {
-			return err
-		}
-		return nil
+		var err error
+		removed, err = removeUserInTx(ctx, tx, delUID, adminRefusal)
+		return err
 	}, delUID)
 	if err != nil {
 		if connectErr, ok := errors.AsType[*connect.Error](err); ok {
@@ -653,13 +620,7 @@ func (s *AdminUserService) DeleteUser(ctx context.Context, req *leapmuxv1.Delete
 		}
 		return nil, storeConnectError(err, "delete user")
 	}
-	// AFTER the commit, never inside it. SendDeregister tells a connected
-	// worker to stop and moves worker-manager state, so a rollback after it
-	// would leave a worker told it was deleted when it was not.
-	s.lifecycle.UserRevoked(user.ID, committedGeneration)
-	for _, workerID := range workerIDs {
-		s.workerEffects.Apply(ctx, workerID, user.ID)
-	}
+	removed.applyEffects(ctx, s.lifecycle, s.workerEffects)
 	return &leapmuxv1.DeleteUserResponse{}, nil
 }
 

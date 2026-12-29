@@ -13,6 +13,7 @@ import { LocalStopConfirmHost } from '~/components/desktop/LocalStopConfirmHost'
 import { SshAuthDialogHost } from '~/components/desktop/SshAuthDialogHost'
 import { AboutDialog } from '~/components/shell/AboutDialog'
 import { DesktopMinimalChrome, DesktopRouteChrome } from '~/components/shell/DesktopChrome'
+import { HiddenFromGuests } from '~/components/shell/HiddenFromGuests'
 import { LogOutDialogHost } from '~/components/shell/LogOutDialogHost'
 import { TroubleshootingDialog } from '~/components/shell/TroubleshootingDialog'
 import { UserMenuDialogs } from '~/components/shell/UserMenu'
@@ -305,8 +306,11 @@ export default function App() {
                           the desktop menu item registered above, which runs
                           outside every Router. See `PREFERENCES_PARAM`.
                         */}
-                        <PreferencesAddress />
-                        <UserMenuDialogs />
+                        {/* The Hub refuses a guest most of what Preferences asks. */}
+                        <HiddenFromGuests>
+                          <PreferencesAddress />
+                          <UserMenuDialogs />
+                        </HiddenFromGuests>
                         {/*
                           The step-up prompt the transport opens, mounted ONCE for
                           the whole app. Here rather than in the panel that first
