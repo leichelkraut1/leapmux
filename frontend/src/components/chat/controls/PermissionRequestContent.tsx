@@ -21,6 +21,8 @@ import { canAnswerControlRequest, controlRequestImageScope } from './controlResp
 export const PermissionRequestContent: ParentComponent<{
   request: ControlRequest
   source: Omit<PermissionPrompt, 'options'>
+  /** The reader is a guest, whose agent works on the PC of somebody else. */
+  guest?: boolean | undefined
 }> = (props) => {
   const fallbackScopeId = createUniqueId()
   const markdownContext = {
@@ -28,19 +30,32 @@ export const PermissionRequestContent: ParentComponent<{
       return controlRequestImageScope(props.request, fallbackScopeId)
     },
   }
+  /** What a command does, in one sentence of the agent. The banner draws it as text. */
+  const description = createMemo(() => {
+    const { input, command } = props.source
+    return command !== undefined && isObject(input) && typeof input.description === 'string' && input.description.trim() !== ''
+      ? input.description
+      : undefined
+  })
   const details = createMemo(() => {
     const { input, command } = props.source
-    if (command === undefined || !isObject(input) || input.command !== command)
+    if (command === undefined || !isObject(input))
       return input
-    return Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'command'))
+    return Object.fromEntries(Object.entries(input).filter(([key, value]) =>
+      !(key === 'command' && value === command) && !(key === 'description' && value === description())))
   })
   return (
     <>
       <div class={styles.controlBannerTitle}>
         {canAnswerControlRequest(props.request)
-          ? 'Permission required'
+          ? props.guest
+            ? 'Allow this on the owner\'s PC?'
+            : 'Permission required'
           : 'Permission request'}
       </div>
+      <Show when={description() !== props.source.reason && description()}>
+        <div class={styles.bannerReason}>{description()}</div>
+      </Show>
       <Show when={props.source.title}>
         <div class={styles.bannerHint}>{props.source.title}</div>
       </Show>

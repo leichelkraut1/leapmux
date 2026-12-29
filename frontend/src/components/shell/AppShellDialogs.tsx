@@ -100,6 +100,8 @@ export interface ChangeBranchState extends RepoRef {
 export interface CommitDialogState extends RepoRef {
   branchName: string | null
   isWorktree: boolean
+  /** Taken once when the dialog opens, so its text does not change under the reader. */
+  changedPaths: readonly string[]
 }
 
 export interface DeleteBranchState extends RepoRef {
@@ -499,6 +501,7 @@ export const AppShellDialogs: Component<AppShellDialogsProps> = (props) => {
             gitToplevel={state.gitToplevel}
             branchName={state.branchName}
             isWorktree={state.isWorktree}
+            changedPaths={state.changedPaths}
             onCommitted={() => void props.repoGitStore.refresh(state.workerId, state.gitToplevel).catch(() => {})}
             onClose={() => {
               if (props.dialogs.commit?.value() === state)

@@ -193,6 +193,21 @@ describe('ArtifactPdf', () => {
     expect(indicator.querySelector('span')).toHaveStyle({ minWidth: '2ch' })
   })
 
+  // The mock page is 400 pixels wide, and the stage keeps 32 pixels free.
+  it.each([
+    { width: 332, zoom: '75%', fit: 'true' },
+    { width: 632, zoom: '100%', fit: 'false' },
+  ])('starts at $zoom in a stage of $width pixels', async ({ width, zoom, fit }) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width)
+    render(() => <ArtifactPdf bytes={new TextEncoder().encode('%PDF-1.7')} title="Spec" visible />)
+    await screen.findByTestId('pdf-page-indicator', undefined, { timeout: 5000 })
+    expect(screen.getByRole('button', { name: 'Reset Zoom' })).toHaveTextContent(zoom)
+    expect(screen.getByRole('button', { name: 'Fit to Width' })).toHaveAttribute('aria-pressed', fit)
+    // The first paint has the final size, so the page does not jump.
+    await waitFor(() => expect(pdfMockState.deferredRenders).toHaveLength(1))
+    expect(pdfMockState.deferredRenders[0]?.scale).toBeCloseTo(Number.parseInt(zoom, 10) / 100, 2)
+  })
+
   it('loads safely with hardened options, copies bytes before transfer, navigates pages, zooms, and cleans up', async () => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(632)
     const callerBytes = new TextEncoder().encode('%PDF-1.7\nhello\n%%EOF\n')

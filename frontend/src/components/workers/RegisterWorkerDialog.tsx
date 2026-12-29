@@ -18,6 +18,7 @@ import { Tooltip } from '~/components/common/Tooltip'
 import { useAuth } from '~/context/AuthContext'
 import { formatErrorMessage } from '~/lib/errors'
 import { hubOrigin } from '~/lib/hubSite'
+import { getPlatform } from '~/lib/shortcuts/platform'
 import { getWorkerHubUrl, isEmailEnabled, isSoloMode } from '~/lib/systemInfo'
 import { cleanName } from '~/lib/validate'
 import { currentWorkerTrustScope } from '~/lib/workerTrustScope'
@@ -30,8 +31,8 @@ import { START_COMMAND, workerRegistrationCommand } from './workerRegistrationCo
 import { LocalWorkerOffer } from './WorkerSetupPanel'
 
 const shellOptions: PillOptions<ShellKind> = [
-  { key: 'posix', label: 'POSIX' },
-  { key: 'powershell', label: 'PowerShell' },
+  { key: 'posix', label: 'Mac / Linux' },
+  { key: 'powershell', label: 'Windows' },
 ]
 
 interface RegisterWorkerDialogProps {
@@ -60,7 +61,9 @@ export const RegisterWorkerDialog: Component<RegisterWorkerDialogProps> = (props
   const [emailing, setEmailing] = createSignal(false)
   const [emailSent, setEmailSent] = createSignal(false)
 
-  const [shell, setShell] = createSignal<ShellKind>('posix')
+  const [shell, setShell] = createSignal<ShellKind>(getPlatform() === 'windows'
+    ? 'powershell'
+    : 'posix')
   const [workerName, setWorkerName] = createSignal('')
 
   const readySshGateway = createMemo(() => props.sshGatewayWorkers?.[0] ?? null)
@@ -163,6 +166,10 @@ export const RegisterWorkerDialog: Component<RegisterWorkerDialogProps> = (props
         >
           {register => (
             <div class={styles.steps}>
+              <p class={styles.lead}>
+                {'Install LeapMux on that computer first. '}
+                <a href="https://leapmux.dev/docs/getting-started/installation/" target="_blank" rel="noopener noreferrer">Installation</a>
+              </p>
               <CommandStep title="1. Run this command on the machine where the Worker should run." command={register()} copyLabel="Copy the Registration Command" testId="registration-command" />
               <div class={styles.step}>
                 <p class={styles.stepTitle}>2. Enter the code that the command prints.</p>

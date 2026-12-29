@@ -107,7 +107,7 @@ vi.mock('@playwright/test', async (importOriginal) => {
           toHaveCount: async (count: number) => { declinedRow.assertions.push(`count:${count}`) },
           toHaveAttribute: async (name: string, text: string) => { declinedRow.assertions.push(`attribute:${name}=${text}`) },
           toContainText: async (text: string) => { declinedRow.assertions.push(`text:${text}`) },
-          toHaveText: async (text: string) => { declinedRow.assertions.push(`exact:${text}`) },
+          toHaveText: async (text: string | RegExp) => { declinedRow.assertions.push(`${typeof text === 'string' ? 'exact' : 'matches'}:${text}`) },
           toBeVisible: async () => { declinedRow.assertions.push('visible') },
           toBeChecked: async () => { declinedRow.assertions.push('checked') },
         }
@@ -866,7 +866,7 @@ describe('exerciseNativePermissionReason', () => {
       'reload',
     ])
     expect(flow.feedback).toMatch(/^Leave the target as it is\. REASON[0-9a-f]{32}$/)
-    expect(declinedRow.assertions).toEqual(['exact:Send Feedback', 'count:0', 'visible'])
+    expect(declinedRow.assertions).toEqual(['matches:/ with Message$/', 'count:0', 'visible'])
     expect(viewProof).toHaveBeenCalledTimes(2)
     expect(viewProof).toHaveBeenLastCalledWith(flow.feedback)
   })
@@ -913,7 +913,7 @@ describe('exerciseNativePermissionReason', () => {
     ])
     // The refusal answer, the user row of the reason, and the answer to the reason.
     expect(declinedRow.assertions).toEqual([
-      'exact:Send Feedback',
+      'matches:/ with Message$/',
       'count:0',
       'visible',
       'visible',
@@ -956,7 +956,7 @@ describe('exerciseNativePermissionReason', () => {
       'reload',
     ])
     expect(declinedRow.assertions).toEqual([
-      'exact:Send Feedback',
+      'matches:/ with Message$/',
       'count:0',
       'visible',
       'visible',

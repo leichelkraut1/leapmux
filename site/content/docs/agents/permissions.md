@@ -62,8 +62,8 @@ The prompt **Permission required** appears above the composer, with the command 
 
 - To allow the action, click **Allow**. If the prompt offers **Once**, **Session**, or a longer time, select first how long your approval holds. The agent can save a longer approval as a rule in its own configuration.
 - To refuse the action, click **Deny**. The agent continues without it.
-- To refuse it and say why, type the reason into the composer or attach a file, and click **Send Feedback**.
-- To stop the turn instead, click the square **Interrupt** button in the corner of the prompt.
+- To refuse it and say why, type the reason into the composer or attach a file, and click **Deny with Message**. If you click **Allow** instead, the text and the file stay in the composer for your next message.
+- To stop the turn instead, click **Interrupt** in the corner of the prompt.
 
 Beside these buttons, many prompts show a minus sign, **Smart**, and **Bypass**. **Smart** and **Bypass** change the mode of the session together with your approval. The minus sign (**Unchanged**) keeps the mode.
 
@@ -73,11 +73,11 @@ LeapMux [saves each file](/docs/agents/chat/#how-an-agent-reads-a-pdf) of a refu
 
 ## Answer a question
 
-{{< screenshot src="question-prompt-banner" alt="An agent question with three options, a field with the text Type a custom answer, and the buttons Stop, YOLO, and Submit" caption="Select an option, or type your own answer." >}}
+{{< screenshot src="question-prompt-banner" alt="An agent question with three options, a field with the text Type a custom answer, and the buttons Stop, Answer for Me, and Submit" caption="Select an option, or type your own answer." >}}
 
 Select an option, type an answer into the composer, or attach a file, and click **Submit**. If a question takes one option only, your text or your file replaces the option. If it takes several options, the agent gets your text and your files together with them.
 
-- **YOLO** answers each open question with "Go with the recommended option."
+- **Answer for Me** answers each open question with "Go with the recommended option."
 - **Stop** refuses to answer.
 
 Some questions do not stop the agent. A line above the composer then says that the agent asked a question. Click **Answer** when you are ready. **Skip** closes the question without an answer.
@@ -99,7 +99,7 @@ In Plan mode, the agent writes a plan and asks for your approval with **Plan rea
      - Qoder CLI uses **Accept Edits**, which changes files without a question.
    - Grok Build, DeepSeek Harness, and Pi show no such choice. They continue with the permissions that they have now.
 3. To start the work with an empty context that holds only the plan, turn on **Clear Context**. The number beside it shows how full the context is now.
-4. Click **Approve**. To change the plan, type what is wrong into the composer or attach a file, and click **Send Feedback**. **Reject** refuses the plan without a reason. In both cases, the agent stays in Plan mode.
+4. Click **Approve**. To change the plan, type what is wrong into the composer or attach a file, and click **Reject with Message**. **Reject** refuses the plan without a reason. In both cases, the agent stays in Plan mode.
 
 OpenCode, Command Code, and Hermes write a plan and do not ask for approval. In OpenCode and Command Code, change the mode yourself to start the work.
 

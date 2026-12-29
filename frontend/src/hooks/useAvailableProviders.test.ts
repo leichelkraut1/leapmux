@@ -14,12 +14,12 @@ import { channelNotOpenError } from '~/lib/channelError'
 import { deferred, flush, inRoot } from '~/test-support/async'
 import { availableProvidersResponse } from '~/test-support/workerRpcMocks'
 
-const listAvailableProviders = vi.fn<(workerId: string, req: object, opts: { signal?: AbortSignal }) => Promise<ListAvailableProvidersResponse>>()
+const listAvailableProviders = vi.fn<(workerId: string, req: object, opts: { signal?: AbortSignal, waitWhileConnected?: boolean }) => Promise<ListAvailableProvidersResponse>>()
 const refreshProviderOptionCatalog = vi.fn<(workerId: string, req: { provider: AgentProvider }, opts: { signal?: AbortSignal, waitWhileConnected?: boolean, retryUnavailable?: boolean }) => Promise<RefreshProviderOptionCatalogResponse>>()
 
 vi.mock('~/api/workerRpc', () => ({
   workerAgent: {
-    listAvailableProviders: (workerId: string, req: object, opts: { signal?: AbortSignal }) =>
+    listAvailableProviders: (workerId: string, req: object, opts: { signal?: AbortSignal, waitWhileConnected?: boolean }) =>
       listAvailableProviders(workerId, req, opts),
     refreshProviderOptionCatalog: (
       workerId: string,
@@ -178,6 +178,7 @@ describe('useAvailableProviders', () => {
         'A',
         {},
         {
+          waitWhileConnected: true,
           signal: expect.any(AbortSignal),
         },
       ])

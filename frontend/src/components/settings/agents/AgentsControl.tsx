@@ -144,7 +144,7 @@ function AgentsSession(props: { scopeSignal: AbortSignal }) {
       listError: undefined,
     }))
     try {
-      const resp = await workerAgent.listAvailableProviders(workerId, {}, { signal })
+      const resp = await workerAgent.listAvailableProviders(workerId, {}, { signal, waitWhileConnected: true })
       if (signal.aborted || listVersions.get(workerId) !== version)
         return
       updateRow(workerId, row => ({

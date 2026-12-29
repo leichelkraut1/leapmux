@@ -252,7 +252,18 @@ export function ArtifactPdfSurface(props: ArtifactPdfSurfaceProps): JSX.Element 
       return
     }
 
-    void loadingTask.promise.then((doc) => {
+    void loadingTask.promise.then(async (doc) => {
+      // Without a stored zoom, a page wider than the stage starts at its width. This comes before the
+      // document is published, so the first paint already has the final size.
+      if (persisted?.fitMode === undefined && !disposed) {
+        const page = await doc.getPage(1).catch(() => undefined)
+        const stage = untrack(stageEl)
+        const width = page?.getViewport({ scale: 1 }).width ?? 0
+        if (!disposed && stage && stage.clientWidth > 0 && width > stage.clientWidth - 32) {
+          setPageBaseWidth(width)
+          setFitMode(true)
+        }
+      }
       if (disposed) {
         void destroyPdfLoadingTask(doc.loadingTask)
         return

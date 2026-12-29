@@ -101,10 +101,10 @@ Press [[cmd:app.searchTranscripts]] to search the chats of all your open agents,
 {{< /tip-of-the-day >}}
 
 1. Open the **Menu** button (☰) and choose **Search Transcripts…**, or press `⌥⌘F` / `Ctrl+Alt+F`.
-2. Type a part of a prompt or of an agent's answer. Capital letters make no difference.
-3. Click a match to open its tab at that message.
+2. Type a part of a chat title, of a prompt, or of an agent's answer. Capital letters make no difference.
+3. Click a match to open its tab at that message. A match with the note **Chat title** opens the chat.
 
-The matches of all online Workers show in one list with the newest first. Each match shows the agent, the workspace, and the Worker. The list appears when every Worker answered. If a Worker cannot answer, the line above the list names it, and you still see the matches of the others.
+The matching chat titles come first and appear immediately. Below them, the matches of all online Workers show in one list with the newest first. Each match shows the agent, the workspace, and the Worker. The matches in messages appear when every Worker answered. If a Worker cannot answer, the line above the list names it, and you still see the matches of the others.
 
 The search has these limits:
 

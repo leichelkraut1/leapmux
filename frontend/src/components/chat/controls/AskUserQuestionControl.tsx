@@ -530,7 +530,7 @@ export const AskUserQuestionActions: Component<ActionsProps & {
               ? (props.request.nonBlocking ? 'Skipping…' : 'Stopping…')
               : (props.request.nonBlocking ? 'Skip' : 'Stop')}
           </button>
-          <Tooltip text="Auto-fill unanswered questions and submit">
+          <Tooltip text="Accept the recommended answers and submit">
             <button
               type="button"
               class={actionButtonClass(true)}
@@ -538,7 +538,7 @@ export const AskUserQuestionActions: Component<ActionsProps & {
               disabled={!anyUnanswered() || !canAutoFill()}
               data-testid="control-yolo-btn"
             >
-              YOLO
+              Answer for Me
             </button>
           </Tooltip>
         </>
@@ -572,7 +572,7 @@ export const AskUserQuestionActions: Component<ActionsProps & {
         <Tooltip text={submitBlockedReason(questions(), isPageAnswered)}>
           <button
             type="button"
-            class={actionButtonClass()}
+            class={`${actionButtonClass()} ${styles.submitButton}`}
             onClick={handleSubmit}
             disabled={!allAnswered() || isSubmitting()}
             data-testid="control-submit-btn"

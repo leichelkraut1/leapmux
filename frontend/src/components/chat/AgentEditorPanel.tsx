@@ -4,7 +4,7 @@ import type { SteerRequest } from './agentInputQueuePolicy'
 import type { AttachmentFiles } from './attachmentIngestion'
 import type { FileAttachment } from './attachments'
 import type { FileDropMode } from './ChatDropZone'
-import type { ControlAnswerGroupHandler, ControlAnswerHandler, EditorContentRef } from './controls/types'
+import type { ControlAnswerGroupHandler, ControlAnswerHandler, ControlDecisionSender, EditorContentRef } from './controls/types'
 import type { EditorFocusRequest, MarkdownEditorAttachments } from './markdownEditor/MarkdownEditor'
 import type { PermissionPresetController, ProviderSettingChangeHandler } from './providerSettings'
 import type { BeginQueueEdit } from './queueEditSession'
@@ -22,7 +22,7 @@ import Pause from 'lucide-solid/icons/pause'
 import Play from 'lucide-solid/icons/play'
 import SendHorizontal from 'lucide-solid/icons/send-horizontal'
 import Square from 'lucide-solid/icons/square'
-import { batch, createEffect, createMemo, createSignal, on, onCleanup, Show, untrack } from 'solid-js'
+import { batch, createComputed, createEffect, createMemo, createSignal, on, onCleanup, Show, untrack } from 'solid-js'
 import { agentProviderLabel } from '~/components/common/AgentProviderIcon'
 import { ConfirmDialog } from '~/components/common/ConfirmDialog'
 import { dismissPopoversInSubtree } from '~/components/common/dismissPopovers'
@@ -38,9 +38,11 @@ import { EDITOR_MIN_HEIGHT } from '~/lib/editor/editorMinHeight'
 import { keepFocusOnPress } from '~/lib/focusRetention'
 import { flavorFromOs } from '~/lib/paths'
 import { rateLimitResetTooltip, rateLimitStatusLabel } from '~/lib/rateLimitUtils'
-import { dismissSoftKeyboard } from '~/lib/softKeyboard'
+import { formatShortcut } from '~/lib/shortcuts/display'
+import { dismissSoftKeyboard, isCoarsePointerDevice } from '~/lib/softKeyboard'
 import { utf8ByteLength } from '~/lib/validate'
 import { validRecovery } from '~/models/agentInputRecovery'
+import { requestInstanceId } from '~/stores/control.store'
 import { registerEditorRef } from '~/stores/editorRef.store'
 import { registerChatPanel, unregisterChatPanel } from '~/stores/focusedChatPanel.store'
 import { repoGitView } from '~/stores/repoGit'
@@ -54,7 +56,7 @@ import { AgentInputQueue } from './AgentInputQueue'
 import { AgentInputQueuePauseBanner } from './AgentInputQueuePauseBanner'
 import { isDeliveryFailedState, queueHeadIndex, requiresLoginRecovery } from './agentInputQueuePolicy'
 import { ATTACHMENT_READ_PENDING_WARNING } from './attachmentIngestion'
-import { ANY_FILE_ATTACHMENT_CAPABILITIES, clearAttachments, getAttachments, hasPendingAttachmentReads } from './attachments'
+import { ANY_FILE_ATTACHMENT_CAPABILITIES, clearAttachments, getAttachments, hasPendingAttachmentReads, inferAttachmentDetails, isAttachmentSupported, setAttachments } from './attachments'
 import { AttachmentStrip } from './AttachmentStrip'
 import * as styles from './ChatView.css'
 import { ComposerPlusMenu } from './composer/ComposerPlusMenu'
@@ -62,7 +64,7 @@ import { ComposerScheduleControl } from './composer/ComposerScheduleControl'
 import { ComposerStatusBar } from './composer/ComposerStatusBar'
 import { clearScheduleDraft, getScheduleDraft, hydrateScheduleDraft, isScheduleDraftReady, prepareScheduleDraft, scheduleDraftEpoch, scheduleDraftMetadataRecords, setScheduleDraft as storeScheduleDraft } from './composer/scheduleDrafts'
 import { checkSchedule, datetimeLocalOf, EMPTY_SCHEDULE, scheduleRefusalMessage } from './composer/scheduleSend'
-import { ControlRequestActions, ControlRequestContent } from './ControlRequestBanner'
+import { ControlRequestActions, ControlRequestContent, NEW_REQUEST_GUARD_MS } from './ControlRequestBanner'
 import { useControlResponseHandling } from './controlResponseHandling'
 import { actionButtonClass } from './controls/ControlActionRow'
 import { createControlAnswerState } from './controls/types'
@@ -70,6 +72,7 @@ import { MarkdownEditor } from './markdownEditor/MarkdownEditor'
 import { observeComposerLayout } from './observeComposerLayout'
 import { PendingQuestionsBanner } from './PendingQuestionsBanner'
 import { PromptSuggestionChip } from './PromptSuggestionChip'
+import { pluginFor } from './providers/registry'
 import { activePermissionPreset, permissionPresetsFromProto, usablePresets } from './providerSettings'
 import { createQueueEditSession } from './queueEditSession'
 import {
@@ -151,7 +154,10 @@ export interface AgentEditorPanelProps {
   onControlAnswerGroup?: ControlAnswerGroupHandler
   /** Single dispatcher for all settings panel changes (model/effort/permissionMode/optionGroup). */
   onSettingChange?: ProviderSettingChangeHandler
-  /** Hide settings, permission presets, scheduling and login recovery, which only the owner can use. */
+  /**
+   * Hide what only the owner can use: settings, permission presets, scheduling, login recovery,
+   * the status bar, the queue pause and the info about the agent.
+   */
   guest?: boolean
   restartAction?: AgentRestartAction | undefined
   /**
@@ -367,6 +373,12 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
   // must not offer a Resume that the tab cannot use.
   const queueControlsShown = () => !disabled()
   const preferences = usePreferences()
+  const statusBarShown = () => !props.guest && preferences.showComposerStatusBar()
+  /** A guest with a keyboard expects Enter to send, as in other chats, until somebody chooses here. */
+  const enterKeyMode = () => props.guest && !preferences.enterKeyModeChosen() && !isCoarsePointerDevice()
+    ? 'enter-sends'
+    : preferences.enterKeyMode()
+  const sendTooltip = (label: string) => `${label} (${formatShortcut(enterKeyMode() === 'enter-sends' ? 'Enter' : '$mod+Enter')})`
   // The retry confirmation belongs to the dialog below, not to the queue-edit
   // session: it holds the input the user asked to retry, and no edit is open.
   const [uncertainRetry, setUncertainRetry] = createSignal<{ agentId: string, item: QueuedAgentInput }>()
@@ -689,12 +701,20 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
   const activeDraftKey = createMemo(() => props.agentId
     ? ctrl.activeControlDraftKey() ?? queueEdit.attachmentDraftKey()
     : undefined)
+  /** Text that the user typed and then did not send as a refusal, by the draft key of its chat. */
+  const keptTexts = new Map<string, string>()
   const drainPendingQueueEdit = (key: string | null) => {
     if (!key)
       return
     const pending = queueEdit.takePendingText(key)
     if (pending !== undefined)
       editorContentRef?.set(pending)
+    const kept = keptTexts.get(key)
+    if (kept !== undefined) {
+      keptTexts.delete(key)
+      if (editorContentRef?.get() === '')
+        editorContentRef.set(kept)
+    }
   }
   createEffect(on(active, (isActive, wasActive) => {
     if (isActive && wasActive === false && untrack(editorReady)) {
@@ -793,6 +813,41 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
   const addFiles = (files: AttachmentFiles | Promise<AttachmentFiles>, isPastedImage?: boolean) =>
     addWhileAccepted(() => att.addFiles(files, isPastedImage))
   let triggerSend: (() => void | Promise<void>) | undefined
+  /** Sends a decision that carries no message, such as Allow, and keeps typed text and files for the chat. */
+  const decideAndKeepText = (request: ControlRequest): ControlDecisionSender => async (decision) => {
+    const text = ctrl.editorPurpose() === 'feedback'
+      ? editorContentRef?.get().trim()
+      : ''
+    const capabilities = pluginFor(props.agent?.agentProvider)?.configuration?.attachments
+    const files = attachments().filter(file => isAttachmentSupported(file.kind ?? inferAttachmentDetails(file.filename, file.mimeType, file.data).kind, capabilities, file.mimeType))
+    const chatDraftKey = queueEdit.attachmentDraftKey()
+    await ctrl.decideFor(request)(decision)
+    if (files.length > 0 && getAttachments(chatDraftKey).length === 0)
+      setAttachments(chatDraftKey, files)
+    if (!text)
+      return
+    keptTexts.set(chatDraftKey, text)
+    // The composer can show the chat again already. Otherwise it takes the text when it does.
+    if (documentDraftKey() === chatDraftKey)
+      drainPendingQueueEdit(chatDraftKey)
+  }
+  let requestShownAt = 0
+  createComputed(on(() => {
+    const request = ctrl.activeControlRequest()
+    return request && requestInstanceId(request)
+  }, (instance) => {
+    if (instance)
+      requestShownAt = performance.now()
+  }))
+  /**
+   * Answers the shown request from the composer. An empty composer approves, so the send key does nothing
+   * while the request is new: it was meant for the chat message that the user just finished.
+   */
+  const sendControlAnswer = (content: string) =>
+    content.trim() === '' && attachments().length === 0 && !hasPendingAttachmentReads(activeDraftKey() ?? '')
+    && performance.now() - requestShownAt < NEW_REQUEST_GUARD_MS
+      ? false
+      : ctrl.handleControlSend(content)
   /** Adds the dropped files. A drop with Shift also sends them, where `ChatDropZone` offers it. */
   const dropFiles = async (dataTransfer: DataTransfer, shiftKey: boolean): Promise<void> => {
     const added = await addWhileAccepted(() => att.addDroppedDataTransfer(dataTransfer))
@@ -1061,7 +1116,7 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
       />
       <div
         class={styles.inputArea}
-        data-no-status-bar={preferences.showComposerStatusBar()
+        data-no-status-bar={statusBarShown()
           ? undefined
           : ''}
       >
@@ -1148,6 +1203,7 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
         />
         <MarkdownEditor
           surface="chat"
+          enterKeyMode={enterKeyMode()}
           active={active()}
           prepareDraft={prepareScheduleDraft}
           isDraftReadySync={isScheduleDraftReady}
@@ -1156,7 +1212,7 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
           suppressAutoFocus={() => !active() || props.suppressAutoFocus?.() === true}
           draftKey={activeDraftKey()}
           onSend={ctrl.activeControlRequest()
-            ? ctrl.handleControlSend
+            ? sendControlAnswer
             : ctrl.handleSend}
           onAfterSend={queueEdit.handleAfterSend}
           onLayoutChange={() => {
@@ -1265,6 +1321,7 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
                     answerState={answerState}
                     optionsDisabled={ctrl.editorTextReplacesOptions() && hasComposerInput()}
                     controlSurface={ctrl.activeControlSurface()}
+                    guest={props.guest}
                     {...(props.agent?.workerId
                       ? { workerId: props.agent.workerId }
                       : {})}
@@ -1298,9 +1355,10 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
               optionValues={currentOptionValues()}
               onAttachFile={openFileDialog}
               workingTree={workingTree()}
-              enterKeyMode={preferences.enterKeyMode}
+              guest={props.guest}
+              enterKeyMode={enterKeyMode}
               onToggleEnterMode={() => {
-                const next = preferences.enterKeyMode() === 'enter-sends'
+                const next = enterKeyMode() === 'enter-sends'
                   ? 'cmd-enter-sends'
                   : 'enter-sends'
                 preferences.setEnterKeyMode(next)
@@ -1339,7 +1397,7 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
                 ? { branchDisabledReason: props.branchDisabledReason }
                 : {})}
               // The stable function, not a rendered element — see the prop's doc.
-              {...(info.showInfoTrigger()
+              {...(info.showInfoTrigger() && !props.guest
                 ? { agentInfo: agentInfoRows }
                 : {})}
             />
@@ -1359,12 +1417,11 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
                       <ControlRequestActions
                         request={request}
                         answerState={answerState}
-                        onDecide={ctrl.decideFor(request)}
+                        onDecide={decideAndKeepText(request)}
                         onSubmitQuestionGroup={ctrl.submitQuestionGroup}
                         onRejectQuestion={ctrl.rejectQuestion}
                         onRecordResponse={() => ctrl.recordResponse(request)}
-                        // A file that is still being read counts already. The footer then offers to
-                        // send feedback, and no longer to allow the call.
+                        // A file that is still being read counts already.
                         hasEditorContent={ctrl.editorPurpose() !== 'none' && (hasComposerInput() || hasPendingAttachmentReads(activeDraftKey() ?? ''))}
                         onTriggerSend={() => { void triggerSend?.() }}
                         editorContentRef={() => editorContentRef}
@@ -1417,7 +1474,7 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
                             disabled={interrupting()}
                             data-testid="interrupt-button"
                           >
-                            <Show when={interrupting()} fallback={<Icon icon={Square} size="sm" />}>
+                            <Show when={interrupting()} fallback={<Icon icon={Square} size="xs" fill="currentColor" />}>
                               <Spinner />
                             </Show>
                             <span class={hideInNarrowComposer}>
@@ -1428,7 +1485,7 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
                           </button>
                         </Tooltip>
                       </Show>
-                      <Show when={queueControlsShown() && !recoveryRequired()}>
+                      <Show when={!props.guest && queueControlsShown() && !recoveryRequired()}>
                         <AgentInputQueuePauseButton paused={queuePaused()} busy={pauseInFlight()} onToggle={toggleInputQueuePause} />
                       </Show>
                       {/*
@@ -1466,10 +1523,12 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
                         )}
                       </Show>
                       <Tooltip
-                        text={queuePaused()
+                        text={sendTooltip(queuePaused()
+                          ? 'Add to Queue'
+                          : 'Send')}
+                        ariaLabel={queuePaused()
                           ? 'Add to Queue'
                           : 'Send'}
-                        ariaLabel
                       >
                         <button
                           type="button"
@@ -1495,7 +1554,7 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
           })()}
         />
       </div>
-      <Show when={preferences.showComposerStatusBar()}>
+      <Show when={statusBarShown()}>
         <ComposerStatusBar
           workingTree={workingTree()}
           optionValues={currentOptionValues()}
@@ -1514,8 +1573,8 @@ export const AgentEditorPanel: Component<AgentEditorPanelProps> = (props) => {
           {...(props.branchDisabledReason !== undefined
             ? { branchDisabledReason: props.branchDisabledReason }
             : {})}
-          {...(props.disabledReason !== undefined || props.guest
-            ? { disabledReason: props.disabledReason ?? 'Only the owner of this chat can change its settings.' }
+          {...(props.disabledReason !== undefined
+            ? { disabledReason: props.disabledReason }
             : {})}
           {...(info.showInfoTrigger()
             ? { infoTrigger: renderAgentInfoTrigger }

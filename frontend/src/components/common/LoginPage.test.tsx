@@ -8,6 +8,7 @@ import { createSignal } from 'solid-js'
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CaptchaProvider } from '~/generated/proto/leapmux/v1/system_pb'
+import { markSharedAccessEnded } from '~/lib/sharedAccessEnded'
 import { PasskeyCeremonyCancelledError } from '~/lib/webauthn'
 import { deferred, settle } from '~/test-support/async'
 import { fireCaptchaUnavailable, resetCaptchaMocks, setMockCaptchaPayload } from '~/test-support/captchaMocks'
@@ -338,9 +339,9 @@ describe('LoginPage', () => {
   })
 
   it.each([
-    ['?denied=1', 'This account does not have access. Ask the administrator to add your email.'],
+    ['?denied=1', 'This account is not invited. Ask the person who invited you to add your email, or choose another account.'],
     ['?denied=email', 'The sign-in provider did not confirm an email address for this account.'],
-    ['?denied=linked', 'Your email is already linked to another account of this provider. Ask the administrator for help.'],
+    ['?denied=linked', 'Your email is already linked to another account of this provider. Ask the person who invited you for help.'],
     ['', ''],
   ])('says why a refused account cannot sign in (%s)', async (query, message) => {
     mockLoadOAuthProviders.mockResolvedValue([googleProvider])
@@ -348,6 +349,16 @@ describe('LoginPage', () => {
     await screen.findByRole('link', { name: /Sign In with Google/ })
     // The line holds its place either way.
     expect(container.querySelector(`.${styles.deniedSlot}`)?.textContent).toBe(message)
+  })
+
+  it('says once that a session ended without Log Out', async () => {
+    markSharedAccessEnded()
+    const first = renderLoginPage('/login')
+    expect(first.container.querySelector(`.${styles.deniedSlot}`)?.textContent)
+      .toBe('You were signed out. If you cannot sign in again, ask the person who invited you.')
+    first.unmount()
+    const second = renderLoginPage('/login')
+    expect(second.container).not.toHaveTextContent('You were signed out.')
   })
 
   it('oauth button links to correct login url', async () => {
@@ -913,9 +924,8 @@ describe('LoginPage', () => {
       expect(screen.getByLabelText('Username')).toBeInTheDocument()
     })
     expect(screen.queryByRole('radio', { name: 'Passkey' })).not.toBeInTheDocument()
-    // The password option survives, which is the point: the form still signs
-    // somebody in rather than losing its chooser with the option.
-    expect(screen.getByRole('radio', { name: 'Password' })).toBeInTheDocument()
+    // One method is no choice, so the chooser goes too, and the form still signs somebody in.
+    expect(screen.queryByRole('radio', { name: 'Password' })).not.toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toBeInTheDocument()
   })
 

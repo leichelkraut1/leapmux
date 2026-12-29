@@ -45,6 +45,22 @@ function renderVisible(thinkingTokens?: number, outputBytes?: number, outputByte
   }
 }
 
+describe('thinking indicator plain verb', () => {
+  it('shows one word that never changes', () => {
+    vi.useFakeTimers()
+    try {
+      const { container } = render(() => <ThinkingIndicator id="a1" visible plainVerb />)
+      const words = container.textContent
+      expect(words).toContain('Working')
+      vi.advanceTimersByTime(ROTATION_INTERVAL_MS * 3 + ROTATION_FADE_MS)
+      expect(container.textContent).toBe(words)
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('thinking indicator token count', () => {
   it('renders the running thinking-token count when visible and positive', () => {
     const { getByText } = renderVisible(1234)

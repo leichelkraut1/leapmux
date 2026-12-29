@@ -76,13 +76,13 @@ function sessionOf(id: string) {
   }
 }
 
-async function mountSignedIn(id = 'alice'): Promise<App> {
+async function mountSignedIn(id = 'alice', options?: Parameters<typeof useLogOut>[0]): Promise<App> {
   hub.getCurrentUser.mockResolvedValue(sessionOf(id))
   const app = {} as App
   const Capture = () => {
     app.auth = useAuth()
     app.prefs = usePreferences()
-    app.logOut = useLogOut()
+    app.logOut = useLogOut(options)
     usePreferencesForIdentity()
     return null
   }
@@ -128,6 +128,18 @@ afterEach(() => {
 })
 
 describe('useLogOut', () => {
+  it('asks nothing and keeps the drafts when the caller decides', async () => {
+    const app = await mountSignedIn('alice', { dataAtLogOut: 'keep' })
+    await localStorageStore(DRAFT, { content: 'unsent' }).durable
+    const prompter = answerWith({ deleteData: true, remember: false })
+
+    expect(app.logOut.asks()).toBe(false)
+    await expect(app.logOut.run()).resolves.toBe(true)
+
+    expect(prompter).not.toHaveBeenCalled()
+    expect(await storedDrafts()).toBe(1)
+  })
+
   it('keeps an unsent message when the user does not ask for the deletion', async () => {
     const app = await mountSignedIn()
     await localStorageStore(DRAFT, { content: 'unsent' }).durable

@@ -126,6 +126,8 @@ export interface MarkdownEditorImperative {
 }
 
 interface MarkdownEditorProps {
+  /** What Enter does here, when it is not the preference of the user. */
+  enterKeyMode?: EnterKeyMode
   /**
    * What this editor IS -- see {@link MarkdownEditorSurface}. Required, because
    * a default would silently hand a new host the composer's identity.
@@ -279,7 +281,7 @@ export const MarkdownEditor: Component<MarkdownEditorProps> = (props) => {
   let footerSlotEl: HTMLDivElement | undefined
   let editorInstance: Editor | undefined
   const preferences = usePreferences()
-  const enterMode = preferences.enterKeyMode
+  const enterMode = () => props.enterKeyMode ?? preferences.enterKeyMode()
   const [contentHeight, setContentHeight] = createSignal(0)
   /**
    * Set by this component's own `onCleanup`. `buildEditor` is asynchronous, so

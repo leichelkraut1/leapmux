@@ -202,6 +202,7 @@ interface RenderPanelOptions {
   queuedInputDispatch?: QueuedInputDispatch
   onRetryPendingSend?: AgentEditorPanelProps['onRetryPendingSend']
   onRetryTurn?: AgentEditorPanelProps['onRetryTurn']
+  guest?: boolean
   dropFilesRef?: AgentEditorPanelProps['dropFilesRef']
 }
 
@@ -295,6 +296,7 @@ function renderPanel(options: RenderPanelOptions = {}, wrapper?: ParentComponent
         {...(options.dropFilesRef !== undefined
           ? { dropFilesRef: options.dropFilesRef }
           : {})}
+        guest={options.guest ?? false}
         branchActions={stubBranchMenuActions()}
         branchWorkerId={workerId}
       />
@@ -855,6 +857,75 @@ describe('AgentEditorPanel', () => {
     expect(request?.claimToken).toBeUndefined()
   })
 
+  it('keeps typed text for the chat when the user allows the call', async () => {
+    vi.useRealTimers()
+    const controlStore = createControlStore()
+    const onControlAnswer = vi.fn<ControlAnswerHandler>().mockImplementation(async () => {
+      controlStore.removeRequest('a1', 'r1', 'tok-r1')
+      return true
+    })
+    renderPanel({ controlStore, onControlAnswer })
+    addControlRequest(controlStore, { requestId: 'r1', claimToken: 'tok-r1', editorRole: 'feedback', ...permissionRequest() })
+    await waitForControlActionsReady()
+    await waitFor(() => expect(getEditorRef('a1')?.writable()).toBe(true))
+    getEditorRef('a1')!.insert('Then run the tests')
+    expect(await screen.findByRole('button', { name: 'Deny with Message' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('control-allow-btn'))
+    await waitFor(() => expect(onControlAnswer).toHaveBeenCalledOnce())
+    await waitFor(() => expect(screen.queryByTestId('control-allow-btn')).toBeNull())
+    await waitFor(() => expect(getEditorRef('a1')?.get()).toBe('Then run the tests'))
+  })
+
+  it('keeps an attached file for the chat when the user allows the call', async () => {
+    vi.useRealTimers()
+    const controlStore = createControlStore()
+    const onControlAnswer = vi.fn<ControlAnswerHandler>().mockImplementation(async () => {
+      controlStore.removeRequest('a1', 'r1', 'tok-r1')
+      return true
+    })
+    renderPanel({ controlStore, onControlAnswer })
+    addControlRequest(controlStore, { requestId: 'r1', claimToken: 'tok-r1', editorRole: 'feedback', ...permissionRequest() })
+    await waitForControlActionsReady()
+    await attachFiles(new File(['evidence'], 'evidence.png', { type: 'image/png' }))
+    await waitFor(() => expect(screen.getByTestId('attachment-pill')).toHaveTextContent('evidence.png'))
+
+    fireEvent.click(screen.getByTestId('control-allow-btn'))
+    await waitFor(() => expect(getAttachments('a1').map(file => file.filename)).toEqual(['evidence.png']))
+    expect(getAttachments('a1-ctrl-r1:tok-r1')).toEqual([])
+  })
+
+  it('ignores the send key in an empty composer while a request is new', async () => {
+    vi.useRealTimers()
+    const controlStore = createControlStore()
+    const onControlAnswer = vi.fn<ControlAnswerHandler>().mockResolvedValue(true)
+    renderPanel({ controlStore, onControlAnswer })
+    await waitFor(() => expect(getEditorRef('a1')?.writable()).toBe(true))
+    using now = vi.spyOn(performance, 'now').mockReturnValue(10_000)
+    addControlRequest(controlStore, { requestId: 'r1', claimToken: 'tok-r1', editorRole: 'feedback', ...permissionRequest() })
+    await waitForControlActionsReady()
+    await waitFor(() => expect(getEditorRef('a1')?.writable()).toBe(true))
+    const pressEnter = () => fireEvent.keyDown(composerDocument(), { key: 'Enter', ctrlKey: true })
+
+    now.mockReturnValue(10_100)
+    pressEnter()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(onControlAnswer).not.toHaveBeenCalled()
+
+    now.mockReturnValue(10_700)
+    pressEnter()
+    await waitFor(() => expect(onControlAnswer).toHaveBeenCalledOnce())
+  })
+
+  it('shows a guest no control that only the owner can use', async () => {
+    renderPanel({ guest: true })
+    const send = await screen.findByTestId('send-button')
+    expect(send).toHaveAccessibleName('Send')
+    expect(screen.queryByTestId('composer-status-bar')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Pause/ })).toBeNull()
+    expect(screen.getByTestId('composer-plus-popover')).not.toHaveTextContent(/Status Bar|Send and Steer/)
+  })
+
   // An unavailable handler must not discard a response that the user cannot deliver.
   it('retains the draft when the response handler is unavailable', async () => {
     const controlStore = createControlStore()
@@ -868,7 +939,7 @@ describe('AgentEditorPanel', () => {
     await waitForControlActionsReady()
     const feedback = await waitFor(() => {
       const button = screen.getByTestId('plan-reject-btn')
-      expect(button).toHaveTextContent('Send Feedback')
+      expect(button).toHaveTextContent('Reject with Message')
       return button
     })
     expect(() => fireEvent.click(feedback)).not.toThrow()
@@ -1924,7 +1995,7 @@ describe('agent editor panel', () => {
     expect(insertIntoAgentEditor('a1', '> Plan feedback')).toBe('inserted')
     expect(getEditorRef('a1')?.get()).toBe('> Plan feedback')
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Send Feedback' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Reject with Message' }))
     await waitFor(() => expect(getEditorRef('a1')?.writable()).toBe(false))
     expect(insertIntoAgentEditor('a1', '> While sending')).toBe('refused')
     sendGate.resolve(false)
@@ -2268,7 +2339,7 @@ describe('agent editor panel', () => {
     // The banner explains the pause even though the queue holds no items --
     // the case where nothing else on screen says anything.
     expect(screen.getByTestId('queue-pause-banner')).toHaveTextContent(
-      'Queue paused because the agent was interrupted.',
+      'Stopped. New messages wait here until you press Resume.',
     )
     // And the press itself says what it will do. The visible word stays inside
     // the accessible name, so a by-name lookup and voice control still match.
@@ -4214,7 +4285,7 @@ describe('agent editor panel control request attachments', () => {
   it.each<{ kind: 'permission' | 'plan', request: RequestFields, refusal: Record<string, unknown> }>([
     { kind: 'permission', request: permissionRequest('Bash'), refusal: { optionId: 'leapmux:deny', feedback: '' } },
     { kind: 'plan', request: planRequest(), refusal: { approve: false, feedback: '' } },
-  ])('refuses a $kind with an attached file through Send Feedback', async ({ kind, request, refusal }) => {
+  ])('refuses a $kind with an attached file', async ({ kind, request, refusal }) => {
     vi.useRealTimers()
     const controlStore = createControlStore()
     const onControlAnswer = vi.fn<ControlAnswerHandler>().mockResolvedValue(true)
@@ -4227,11 +4298,11 @@ describe('agent editor panel control request attachments', () => {
     })
     await waitForControlActionsReady()
     await waitFor(() => expect(getEditorRef('a1')?.writable()).toBe(true))
-    expect(screen.queryByRole('button', { name: 'Send Feedback' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /with Message/ })).toBeNull()
 
     await attachFiles(new File(['evidence'], 'evidence.png', { type: 'image/png' }))
     await waitFor(() => expect(screen.getByTestId('attachment-pill')).toHaveTextContent('evidence.png'))
-    fireEvent.click(await screen.findByRole('button', { name: 'Send Feedback' }))
+    fireEvent.click(await screen.findByRole('button', { name: /with Message/ }))
     await waitFor(() => expect(onControlAnswer).toHaveBeenCalledOnce())
     expect(submittedDecision(onControlAnswer.mock.calls[0]?.[1], kind)).toMatchObject({
       ...refusal,
@@ -4299,9 +4370,9 @@ describe('agent editor panel files still being read', () => {
     await attachFiles(new File(['error'], 'error.png', { type: 'image/png' }))
     expect(reads.count()).toBe(1)
 
-    // The answer is a refusal as soon as the read starts, so no Allow button remains.
-    expect(await screen.findByRole('button', { name: 'Send Feedback' })).toBeInTheDocument()
-    expect(screen.queryByTestId('control-allow-btn')).toBeNull()
+    // Send refuses as soon as the read starts. Only the Allow button itself allows.
+    expect(await screen.findByRole('button', { name: /with Message/ })).toBeInTheDocument()
+    expect(screen.getByTestId('control-allow-btn')).toBeInTheDocument()
     pressSend()
     await settle()
     expect(onControlAnswer).not.toHaveBeenCalled()
@@ -4320,10 +4391,10 @@ describe('agent editor panel files still being read', () => {
   it('offers the decisions again after the read failed', async () => {
     const { reads, warnToast } = await renderWithRequest({ editorRole: 'feedback', ...permissionRequest() })
     await attachFiles(new File(['error'], 'error.png', { type: 'image/png' }))
-    await screen.findByRole('button', { name: 'Send Feedback' })
+    await screen.findByRole('button', { name: /with Message/ })
 
     reads.fail(0)
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Send Feedback' })).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('button', { name: /with Message/ })).toBeNull())
     expect(warnToast).toHaveBeenCalledExactlyOnceWith('Could not read attachment "error.png"')
   })
 
@@ -4528,7 +4599,7 @@ describe('agent editor panel files still being read', () => {
     image.resolve(new File([new Uint8Array([137, 80, 78, 71])], 'clipboard.png', { type: 'image/png' }))
     await waitFor(() => expect(filenames('a1')).toEqual(['Pasted Image 1.png']))
     expect(screen.queryByTestId('attachment-pill')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Send Feedback' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /with Message/ })).toBeNull()
     if (kind === 'question')
       expect(screen.getByRole('radio', { name: 'One' })).toBeChecked()
   })
@@ -4590,7 +4661,7 @@ describe('agent editor panel file dialog', () => {
 
     expect(getAttachments('a1')).toEqual([])
     expect(getAttachments('a1-ctrl-r1:tok-r1')).toEqual([])
-    expect(screen.queryByRole('button', { name: 'Send Feedback' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /with Message/ })).toBeNull()
     expect(warnToast).toHaveBeenCalledExactlyOnceWith('The composer changed while the file dialog was open. Attach the files again.')
 
     // The refusal ends with that selection. The next one belongs to the request.

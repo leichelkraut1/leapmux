@@ -16,6 +16,8 @@ export interface ScriptedTurn {
   answer: string
   /** How the prompt enters the composer. The default types it. */
   entry?: MessageEntry
+  /** The key that sends. The default is the one of a composer whose Enter key makes a new line. */
+  sendKey?: string
   /** The thinking that the model reports before the answer. A provider can store it as a row of its own. */
   reasoning?: string
 }
@@ -40,7 +42,7 @@ async function dispatchScriptedTurn(page: Page, script: ModelScript, turn: Scrip
       ? {}
       : { reasoning: turn.reasoning }),
   })
-  await sendMessage(page, script.prompt(turn.prompt), turn.entry)
+  await sendMessage(page, script.prompt(turn.prompt), turn.entry, turn.sendKey)
   await script.waitForSteps(step + 1)
   return step
 }

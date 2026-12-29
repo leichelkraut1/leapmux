@@ -255,6 +255,8 @@ interface ChatViewProps {
    * restructures (tile split / make-grid / close-grid).
    */
   agentId?: string
+  /** See `ThinkingIndicatorProps.plainVerb`. */
+  plainVerb?: boolean | undefined
   /**
    * Whether this view is a SUBAGENT's own transcript rather than the transcript
    * that spawned it. Reaches the message classifier, where the same wire shape
@@ -1987,6 +1989,7 @@ export const ChatView: Component<ChatViewProps> = (props) => {
                         {...(props.agentId !== undefined
                           ? { id: props.agentId }
                           : {})}
+                        plainVerb={props.plainVerb}
                         visible={props.agentLifecycle?.agentWorking ?? false}
                         {...(props.agentLifecycle?.progress?.thinkingTokens !== undefined
                           ? { thinkingTokens: props.agentLifecycle.progress.thinkingTokens }

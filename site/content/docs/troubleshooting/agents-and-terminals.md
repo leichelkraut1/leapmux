@@ -78,7 +78,7 @@ LeapMux starts each agent through your login shell. The agent therefore gets the
 Look above the composer. It shows one of these reasons:
 
 - **An approval prompt or a question is open.** The agent waits for your answer. The next message goes out after the turn ends.
-- **Queue paused because the agent was interrupted.** You or another agent interrupted it, and LeapMux pauses the queue after each interrupt. Click **Resume** to send the messages that wait.
+- **Stopped. New messages wait here until you press Resume.** You or another agent interrupted it, and LeapMux pauses the queue after each interrupt. Click **Resume** to send the messages that wait.
 - **Queue paused because LeapMux restarted while the agent worked.** The agent does not repeat the turn that the restart ended. Click **Resume**, and send a message such as "Continue where you stopped".
 - **Queue paused because the agent stopped.** Read the error in the chat, restart the agent, and click **Resume**.
 - **Queue paused because an input may not have reached the agent.** Read the last messages of the chat before you click **Retry**, because a retry can send the message twice.

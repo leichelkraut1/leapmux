@@ -46,7 +46,7 @@ function setFieldValue(state: ControlAnswerState, field: ElicitationField, value
     state.setChoices(update)
 }
 
-export const ElicitationContent: Component<ContentProps & { elicitation: ElicitationRequest }> = (props) => {
+export const ElicitationContent: Component<ContentProps & { elicitation: ElicitationRequest, guest?: boolean | undefined }> = (props) => {
   const fallbackScopeId = createUniqueId()
   const markdownContext = {
     get imageScope() {
@@ -78,6 +78,7 @@ export const ElicitationContent: Component<ContentProps & { elicitation: Elicita
       >
         <PermissionRequestContent
           request={props.request}
+          guest={props.guest}
           source={{
             // The generic title is the banner's own; any other replaces it.
             // Omitted when absent — `Show` reads it the same either way.

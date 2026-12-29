@@ -1181,6 +1181,7 @@ export const AuthProvider: ParentComponent = (props) => {
     // Proto responses carry their optional fields as explicitly-undefined
     // keys, so the attempt result allows undefined alongside absence.
     attempt: (options: { onHeader: (headers: Headers) => void }) => Promise<{ sessionReport?: SessionReport | undefined, nativeBinding?: string }>,
+    describe: (error: unknown, fallback: string) => string | null = passkeyErrorMessage,
   ): Promise<AuthLoginResult> => {
     const op = beginOperation()
     setError(null)
@@ -1205,7 +1206,7 @@ export const AuthProvider: ParentComponent = (props) => {
     }
     catch (e) {
       if (isCurrent(op))
-        setError(passkeyErrorMessage(e, fallback) ?? '')
+        setError(describe(e, fallback) ?? '')
       // The login form's captcha.reset() (see createCaptchaForm) triggers
       // the system-info reload that converges a stale captcha snapshot
       // after a runtime enable/disable or provider switch.
@@ -1217,6 +1218,15 @@ export const AuthProvider: ParentComponent = (props) => {
     }
   }
 
+  /** A wrong password in the words of the form, without the error code that Connect puts before a message. */
+  const passwordErrorMessage = (error: unknown, fallback: string): string => {
+    if (!(error instanceof ConnectError))
+      return formatErrorMessage(error, fallback)
+    return error.code === Code.Unauthenticated
+      ? 'Wrong username or password.'
+      : error.rawMessage
+  }
+
   const login = (username: string, password: string, captcha?: CaptchaRequestFields, opts: SignInOptions = {}): Promise<AuthLoginResult> =>
     runSignIn('Login failed', opts, options => authClient.login(create(LoginRequestSchema, {
       username,
@@ -1225,7 +1235,7 @@ export const AuthProvider: ParentComponent = (props) => {
       // the widget verifies (the hub ignores it while captcha is
       // disabled — see createCaptchaForm's requirement gate).
       captcha: captcha?.captcha ?? { payload: '', honeypot: '' },
-    }), options))
+    }), options), passwordErrorMessage)
 
   const loginWithPasskey = (captcha?: CaptchaRequestFields, opts: SignInOptions = {}): Promise<AuthLoginResult> =>
     runSignIn('Passkey login failed', opts, async (options) => {

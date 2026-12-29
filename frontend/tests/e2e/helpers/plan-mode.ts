@@ -47,7 +47,7 @@ export function planText(testId?: string): string {
  * input of the write, and only for a file under `<HOME>/.claude/plans/` (see
  * `providers/claude/output.go`).
  */
-const PLAN_FILE_CAPTURE = '(/\\S+?/\\.claude/plans/[\\w-]+\\.md)'
+const PLAN_FILE_CAPTURE = '((?:[A-Za-z]:)?[\\\\/]\\S+?[\\\\/]\\.claude[\\\\/]plans[\\\\/][\\w-]+\\.md)'
 
 /**
  * Enter plan mode and write the plan file.

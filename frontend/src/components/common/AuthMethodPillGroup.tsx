@@ -1,5 +1,6 @@
 import type { PillOptions } from './pillOptions'
 import type { AuthMethod, AuthMethodSelection } from '~/lib/authMethodSelection'
+import { Show } from 'solid-js'
 import { passkeyBlocker } from '~/lib/systemInfo'
 import { passkeyBlockerMessage } from '~/lib/webauthn'
 import { PillGroup } from './PillGroup'
@@ -23,17 +24,19 @@ function authMethodOptions(): PillOptions<AuthMethod> {
   ]
 }
 
-/** The shared authentication-method control for each credential form. */
+/** The shared authentication-method control for each credential form. One method needs no choice. */
 export function AuthMethodPillGroup(props: {
   label: string
   selection: AuthMethodSelection
 }) {
   return (
-    <PillGroup
-      label={props.label}
-      options={authMethodOptions()}
-      selectedKey={props.selection.effectiveMethod()}
-      onSelect={props.selection.select}
-    />
+    <Show when={authMethodOptions().length > 1}>
+      <PillGroup
+        label={props.label}
+        options={authMethodOptions()}
+        selectedKey={props.selection.effectiveMethod()}
+        onSelect={props.selection.select}
+      />
+    </Show>
   )
 }

@@ -11,7 +11,7 @@ vi.mock('~/components/common/Toast', () => ({ showInfoToast: vi.fn() }))
 
 const gitCommit = vi.mocked(workerGit.gitCommit)
 
-function mount() {
+function mount(changedPaths: string[] = []) {
   const onCommitted = vi.fn()
   const onClose = vi.fn()
   render(() => (
@@ -20,6 +20,7 @@ function mount() {
       gitToplevel="/repo"
       branchName="fix"
       isWorktree={false}
+      changedPaths={changedPaths}
       onCommitted={onCommitted}
       onClose={onClose}
     />
@@ -64,14 +65,39 @@ describe('CommitDialog', () => {
     expect(submit).toBeDisabled()
   })
 
+  it('puts the caret into the message', async () => {
+    mount()
+    await waitFor(() => expect(screen.getByLabelText('Commit message')).toHaveFocus())
+  })
+
+  it('says how many files changed, and names the first three', () => {
+    mount(['a.ts', 'b.ts', 'c.ts', 'd.ts', 'e.ts', 'f.ts'])
+    expect(screen.getByLabelText('Include all changes (6 files)')).toBeChecked()
+    expect(screen.getByText(/^a\.ts, b\.ts, c\.ts … and 3 more/)).toHaveTextContent('This adds new files too.')
+  })
+
+  it('names one file without a rest', () => {
+    mount(['a.ts'])
+    expect(screen.getByLabelText('Include all changes (1 file)')).toBeInTheDocument()
+    expect(screen.getByText(/^a\.ts/)).not.toHaveTextContent('more')
+  })
+
+  it('says in plain words that there is nothing to commit', async () => {
+    gitCommit.mockRejectedValue(new Error('On branch main\nnothing to commit, working tree clean'))
+    const { submit } = mount()
+    fireEvent.input(screen.getByLabelText('Commit message'), { target: { value: 'Fix login' } })
+    fireEvent.click(submit)
+    expect(await screen.findByText('There are no changes to commit.')).toBeInTheDocument()
+  })
+
   it('stays open with the error of Git and the message', async () => {
-    gitCommit.mockRejectedValue(new Error('nothing to commit, working tree clean'))
+    gitCommit.mockRejectedValue(new Error('the commit hook failed'))
     const { onCommitted, onClose, submit } = mount()
 
     fireEvent.input(screen.getByLabelText('Commit message'), { target: { value: 'Fix login' } })
     fireEvent.click(submit)
 
-    expect(await screen.findByText('nothing to commit, working tree clean')).toBeInTheDocument()
+    expect(await screen.findByText('the commit hook failed')).toBeInTheDocument()
     expect(screen.getByLabelText('Commit message')).toHaveValue('Fix login')
     expect(onClose).not.toHaveBeenCalled()
     expect(onCommitted).not.toHaveBeenCalled()

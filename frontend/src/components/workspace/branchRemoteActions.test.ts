@@ -49,8 +49,11 @@ describe('pushBranch', () => {
     inspected({ canPush: true, originExists: true })
     await pushBranch(ref)
     expect(vi.mocked(workerGit.pushBranch).mock.calls[0]?.slice(0, 2)).toEqual(['w1', { workingDir: '/repo/sub' }])
-    expect(showInfoToast).toHaveBeenLastCalledWith('Pushed fix to origin')
-    expect(dismiss).toHaveBeenCalledOnce()
+    // The first toast comes before any request, so a click has an answer at once.
+    expect(vi.mocked(showInfoToast).mock.calls.map(call => call[0])).toEqual(['Checking the branch…', 'Pushing fix…', 'Pushed fix to origin'])
+    expect(vi.mocked(showInfoToast).mock.invocationCallOrder[0]!).toBeLessThan(vi.mocked(workerGit.inspectBranchDeletion).mock.invocationCallOrder[0]!)
+    // Once before the second toast, and once at the end.
+    expect(dismiss).toHaveBeenCalledTimes(2)
   })
 
   // The Worker would commit these changes as "WIP". The inspection reports
@@ -92,7 +95,7 @@ describe('pushBranch', () => {
     vi.mocked(workerGit.pushBranch).mockRejectedValue(failure)
     await pushBranch(ref)
     expect(showStickyWarnToast).toHaveBeenCalledWith('Could not push the branch', failure)
-    expect(dismiss).toHaveBeenCalledOnce()
+    expect(dismiss).toHaveBeenCalledTimes(2)
   })
 })
 

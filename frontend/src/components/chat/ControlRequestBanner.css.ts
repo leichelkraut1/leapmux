@@ -1,4 +1,5 @@
 import { globalStyle, style } from '@vanilla-extract/css'
+import { composerContainer } from '~/styles/tokens'
 
 export const questionGroup = style({
   marginBottom: 'var(--space-3)',
@@ -57,7 +58,7 @@ export const optionDescription = style({
 
 export const bannerCodeBlock = style({
   fontSize: 'var(--text-7)',
-  color: 'var(--muted-foreground)',
+  color: 'var(--foreground)',
   fontFamily: 'var(--font-mono)',
   fontVariantLigatures: 'none',
   whiteSpace: 'pre-wrap',
@@ -139,10 +140,16 @@ export const controlBanner = style({
   overflowY: 'auto',
 })
 
+/** Floats, so the title and the text beside it wrap before the buttons. */
 export const controlBannerActions = style({
-  position: 'absolute',
-  top: 'var(--space-1)',
-  right: 'var(--space-1)',
+  position: 'relative',
+  float: 'right',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 'var(--space-1)',
+  marginTop: 'calc(var(--space-1) - var(--space-2))',
+  marginRight: 'calc(var(--space-1) - var(--space-3))',
+  marginLeft: 'var(--space-2)',
 })
 
 /**
@@ -210,8 +217,15 @@ export const controlFooterDecisions = style(actionGroup)
 export const controlFooterPrimaryDecisions = style([
   actionGroup,
   {
-    flexWrap: 'nowrap',
-    flexShrink: 0,
+    'flexWrap': 'nowrap',
+    'flexShrink': 0,
+    // A small tile is narrower than the refusal and the approval together.
+    '@container': {
+      [`${composerContainer} (max-width: 300px)`]: {
+        flexWrap: 'wrap',
+        flexShrink: 1,
+      },
+    },
   },
 ])
 
@@ -278,4 +292,21 @@ export const elicitationPicture = style({
   width: 'auto',
   height: 'auto',
   objectFit: 'contain',
+})
+
+/** Wide enough for "Submitting…" and its spinner, so the buttons beside it stay. */
+export const submitButton = style({
+  minWidth: '7.25rem',
+})
+
+/** Reserves the width of `data-longest-label`, whichever label shows. */
+export const refusalLabel = style({
+  'display': 'inline-grid',
+  'justifyItems': 'center',
+  '::after': {
+    content: 'attr(data-longest-label)',
+    height: 0,
+    overflow: 'hidden',
+    visibility: 'hidden',
+  },
 })

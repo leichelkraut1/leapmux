@@ -92,7 +92,7 @@ Commit and Push in the Close Last Tab dialog saves all changes as one commit wit
 
 You can ask the agent to commit, push, and open a pull request, or run `git` in a terminal tab. You can also use the **`⋯`** menu of the checkout in the left sidebar:
 
-1. Choose **Commit…**, and write a **Commit message**. **Include all changes** also adds new files. Clear it to commit only the changes that you staged.
+1. Choose **Commit…**, and write a **Commit message**. **Include all changes** shows how many files changed, and also adds new files. Clear it to commit only the changes that you staged.
 2. Click **Commit**. A message shows the new commit. If Git refuses, the dialog stays open and shows the reason.
 3. Choose **Push**. It pushes the branch to the remote with the name `origin`. A message shows the result.
 4. Choose **Open Pull Request…**. The page for a new pull request of this branch opens in your browser. If the check of the branch takes a few seconds, choose **Open Page** in the message that appears. Complete the form there.

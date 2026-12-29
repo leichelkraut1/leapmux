@@ -15,6 +15,8 @@ export interface WorkerDialogShellProps {
   /** User-friendly error text, rendered between the body and footer. */
   error: string | null | undefined
   onClose: () => void
+  /** The control that gets the focus when the dialog opens. See `Dialog`. */
+  initialFocus?: () => HTMLElement | undefined
   /**
    * Use the compact layout for Change Branch and Delete Branch.
    * The default is the full layout.
@@ -67,6 +69,7 @@ export const WorkerDialogShell: Component<WorkerDialogShellProps> = (props) => {
       tall={!props.compact}
       wide={!props.compact}
       busy={props.submitting}
+      initialFocus={props.initialFocus}
       {...(props.class !== undefined
         ? { class: props.class }
         : {})}

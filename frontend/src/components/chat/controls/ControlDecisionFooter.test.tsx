@@ -341,11 +341,10 @@ describe('ControlDecisionFooter action descriptions', () => {
     vi.useFakeTimers()
     try {
       renderMenu()
-      fireEvent.focusIn(screen.getByTestId('described'))
+      screen.getByTestId('described').focus()
       vi.advanceTimersByTime(SHOW_DELAY_MS)
       expect(screen.getByTestId('described')).toHaveAccessibleDescription('Split the parser first')
-      fireEvent.focusOut(screen.getByTestId('described'))
-      fireEvent.focusIn(screen.getByTestId('plain'))
+      screen.getByTestId('plain').focus()
       vi.advanceTimersByTime(SHOW_DELAY_MS)
       expect(screen.getByTestId('plain')).not.toHaveAttribute('aria-describedby')
     }

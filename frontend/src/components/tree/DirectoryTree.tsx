@@ -217,6 +217,8 @@ interface TreeContextValue {
    */
   unreadableReason: (path: string) => string | undefined
   isVisible: () => ((path: string) => boolean) | undefined
+  /** Whether the tree is filtered to changes and Git names one in this directory. */
+  hidesChanges: (path: string) => boolean
   refreshVersion: () => number
   onSelect: (path: string) => void
   onFileOpen?: ((path: string) => void) | undefined
@@ -663,6 +665,18 @@ const TreeNode: Component<{
     },
   ))
 
+  // Ask for the listing again when Git names a change in this open directory and the filtered
+  // listing shows none. The Git status arrives without a new listing, so a file that is new to both
+  // can be missing. Once for each status: a deleted file stays in the status and never comes back.
+  let askedFor: unknown
+  createEffect(() => {
+    const status = tree.isVisible()
+    if (!props.node.isDir || !expanded() || !loaded() || children().length > 0 || !tree.hidesChanges(props.node.path) || askedFor === status)
+      return
+    askedFor = status
+    void tree.refetchChildren(props.node.path)
+  })
+
   // Scroll into view when this node becomes the selected one without the user
   // clicking it: Locate active file, a selection restored on tab switch, or a
   // path typed into the dialog picker's PathInput, whose onSubmit feeds the
@@ -839,7 +853,9 @@ const TreeNode: Component<{
           </For>
           <Show when={children().length === 0}>
             <div class={styles.emptyInline} style={{ 'padding-left': `${8 + (props.depth + 1) * 16}px` }}>
-              Empty
+              {tree.hidesChanges(props.node.path)
+                ? 'No files to show'
+                : 'Empty'}
             </div>
           </Show>
           <Show when={tree.isTruncated(props.node.path) && !tree.isVisible()}>
@@ -1718,6 +1734,17 @@ export const DirectoryTree: Component<DirectoryTreeProps> = (props) => {
     return props.gitStatusStore.getNodeDiffStats(rootPath(), true)
   })
 
+  const hidesChanges = (path: string) => props.isVisible !== undefined && props.gitStatusStore.hasChanges(path)
+  // The same second request as in `TreeNode`, for the root listing.
+  let askedFor: unknown
+  createEffect(() => {
+    const status = props.isVisible
+    if (rootChildren()?.length !== 0 || !hidesChanges(rootPath()) || askedFor === status)
+      return
+    askedFor = status
+    void refetchChildren(rootPath())
+  })
+
   const treeContextValue: TreeContextValue = {
     get workerId() { return committedWorkerId() },
     get showFiles() { return committedShowFiles() },
@@ -1733,6 +1760,7 @@ export const DirectoryTree: Component<DirectoryTreeProps> = (props) => {
     gitStatusStore: () => props.gitStatusStore,
     get showGitStatus() { return props.showGitStatus !== false },
     isVisible: () => props.isVisible,
+    hidesChanges,
     refreshVersion,
     onSelect: path => props.onSelect(path),
     get onFileOpen() { return props.onFileOpen },
@@ -1822,7 +1850,7 @@ export const DirectoryTree: Component<DirectoryTreeProps> = (props) => {
                   <div class={styles.childrenInner} role="group">
                     <Show
                       when={rootChildren()!.length > 0}
-                      fallback={<div class={emptyState}>{props.isVisible ? 'No changes' : 'Empty directory'}</div>}
+                      fallback={<div class={emptyState}>{hidesChanges(rootPath()) ? 'No files to show' : props.isVisible ? 'No changes' : 'Empty directory'}</div>}
                     >
                       <For each={rootChildren()}>
                         {node => (

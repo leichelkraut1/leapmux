@@ -35,6 +35,8 @@ export interface ThinkingIndicatorProps {
    * so the indicator remains correctly expanded when the user switches in.
    */
   paused?: boolean
+  /** Always say "Working". A guest cannot know that a playful verb means the same. */
+  plainVerb?: boolean | undefined
   onExpandTick?: () => void
   /**
    * Stable identifier (typically the agent id) used to persist the
@@ -92,6 +94,7 @@ export interface ThinkingIndicatorProps {
 // paused). Long enough that any individual verb gets noticed but short
 // enough that a multi-minute turn surfaces several.
 export const ROTATION_INTERVAL_MS = 60_000
+const PLAIN_VERB = 'Working'
 // CSS opacity transition duration for the verb spans and wrapper fade. Kept in
 // lockstep with --transition (mirrored by motion.medium) because
 // rotation/collapse logic uses the value to clear faded-out content.
@@ -218,7 +221,11 @@ export const ThinkingIndicator: Component<ThinkingIndicatorProps> = (props) => {
   // inactive slot is cleared after the fade completes so its (now-
   // stale) content doesn't keep widening the grid cell on subsequent
   // rotations.
-  const [verbA, setVerbA] = createSignal(cached ?? pickAndCacheVerb(initialId))
+  const nextVerb = (id: string | undefined) => props.plainVerb
+    ? PLAIN_VERB
+    : pickAndCacheVerb(id)
+  // oxlint-disable-next-line solid/reactivity -- the seed of the verb; a mount keeps its host
+  const [verbA, setVerbA] = createSignal(props.plainVerb ? PLAIN_VERB : cached ?? nextVerb(initialId))
   const [verbB, setVerbB] = createSignal('')
   const [activeIsA, setActiveIsA] = createSignal(true)
 
@@ -448,7 +455,7 @@ export const ThinkingIndicator: Component<ThinkingIndicatorProps> = (props) => {
         // opacity 0 already, and the old slot-B content (if any)
         // would be a stale verb from the prior turn that we don't
         // want to flash through.
-        setVerbA(pickAndCacheVerb(props.id))
+        setVerbA(nextVerb(props.id))
         setVerbB('')
         setActiveIsA(true)
         expandRafId = requestAnimationFrame(() => setExpanded(true))
@@ -490,7 +497,7 @@ export const ThinkingIndicator: Component<ThinkingIndicatorProps> = (props) => {
     // wastes work on something the user can't see.
     if (visible && !paused) {
       sim.start()
-      if (rotateIntervalId === undefined)
+      if (rotateIntervalId === undefined && !props.plainVerb)
         rotateIntervalId = setInterval(rotateVerb, ROTATION_INTERVAL_MS)
     }
     else {

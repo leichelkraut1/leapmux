@@ -1401,6 +1401,13 @@ describe('PreferencesContext — parses exactly what the hub declares', () => {
     expect(captureContext().get().enterKeyMode()).toBe('enter-sends')
   })
 
+  it('tells a chosen enter-key mode from the default', () => {
+    const ctx = captureContext()
+    expect(ctx.get().enterKeyModeChosen()).toBe(false)
+    ctx.get().setEnterKeyMode('cmd-enter-sends')
+    expect(ctx.get().enterKeyModeChosen()).toBe(true)
+  })
+
   it('stores what Log Out does with the data, and stores nothing for a question', () => {
     const ctx = captureContext()
     expect(ctx.get().dataAtLogOut()).toBe('ask')

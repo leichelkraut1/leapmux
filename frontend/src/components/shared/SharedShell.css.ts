@@ -1,4 +1,4 @@
-import { style } from '@vanilla-extract/css'
+import { globalStyle, style } from '@vanilla-extract/css'
 import { breakpoints } from '~/styles/tokens'
 
 const phone = `(max-width: ${breakpoints.md - 1}px)`
@@ -9,6 +9,11 @@ export const shell = style({
   height: '100%',
   width: '100%',
   overflow: 'hidden',
+})
+
+/** The cost and the number of tool calls of a turn are for the owner. */
+globalStyle(`${shell} [data-testid="result-divider-totals"]`, {
+  display: 'none',
 })
 
 /** Fixed height and fixed end slots, so the title can change without moving a button. */
@@ -112,6 +117,14 @@ export const rowStatus = style({
   color: 'var(--muted-foreground)',
   fontSize: 'var(--text-8)',
   textAlign: 'end',
+})
+
+/** The signed-in account, above Log Out. */
+export const accountEmail = style({
+  maxWidth: '260px',
+  padding: '3px 9px 2px',
+  color: 'var(--muted-foreground)',
+  fontSize: 'var(--text-8)',
 })
 
 export const note = style({

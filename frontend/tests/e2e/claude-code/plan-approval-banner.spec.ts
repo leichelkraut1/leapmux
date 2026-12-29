@@ -256,11 +256,11 @@ claudeTest.describe('plan mode - bypass permissions', () => {
     // Type rejection text in the editor
     await enterControlFeedback(page, 'needs changes')
 
-    // With editor content: Send feedback is visible and Approve is hidden.
-    await expect(planReviewButton(page, 'reject')).toHaveText('Send Feedback')
-    await expect(planReviewButton(page, 'approve')).toHaveCount(0)
-    await expect(control('plan-clear-context-checkbox')).toHaveCount(0)
-    await expect(control('control-permissions-pill-group')).toHaveCount(0)
+    // With editor content, Reject names the message, and Approve stays with its choices.
+    await expect(planReviewButton(page, 'reject')).toHaveText('Reject with Message')
+    await expect(planReviewButton(page, 'approve')).toBeVisible()
+    await expect(control('plan-clear-context-checkbox')).toBeVisible()
+    await expect(control('control-permissions-pill-group')).toBeVisible()
 
     // Clear the editor
     await page.keyboard.press(`${PLATFORM_MOD}+a`)
@@ -395,8 +395,8 @@ claudeTest.describe('tab titles in plan mode', () => {
   })
 })
 
-claudeTest.describe('send feedback button labels', () => {
-  claudeTest('the plan banner shows Reject when editor is empty and Send feedback when typing', async ({ page, authenticatedWorkspace, modelScript }) => {
+claudeTest.describe('refusal button labels', () => {
+  claudeTest('the plan banner shows Reject when editor is empty and names the message when typing', async ({ page, authenticatedWorkspace, modelScript }) => {
     // Enter plan mode, write a dummy plan, and exit. The agent of `authenticatedWorkspace` is a Claude Code agent.
     const banner = await enterAndExitPlanMode({ page, modelScript, provider: CLAUDE_AGENT.provider })
     await expect(banner.getByText('Plan ready for review')).toBeVisible()
@@ -406,10 +406,10 @@ claudeTest.describe('send feedback button labels', () => {
     // With empty editor, button should say "Reject"
     await expect(rejectBtn).toHaveText('Reject')
 
-    // Type feedback into the editor. The button must switch to "Send feedback".
+    // Type feedback into the editor. The button must name the message.
     await focusComposer(page)
     await page.keyboard.type('Please reconsider this approach')
-    await expect(rejectBtn).toHaveText('Send Feedback')
+    await expect(rejectBtn).toHaveText('Reject with Message')
   })
 
   claudeTest('rejects a plan with an attached file and delivers its staged upload path', async ({ page, authenticatedWorkspace, modelScript }) => {
@@ -424,7 +424,7 @@ claudeTest.describe('send feedback button labels', () => {
     await expect(attachmentPills(page)).toContainText('plan-feedback.txt')
     await expectAttachmentStripBetweenBannerAndEditor(page)
 
-    await expect(planReviewButton(page, 'reject')).toHaveText('Send Feedback')
+    await expect(planReviewButton(page, 'reject')).toHaveText('Reject with Message')
     await expectActionRowAtComposerEdge(page, 'a plan refusal with a file')
     await answerPlanReview(page, 'reject')
     await expectNoControlBanner(page)

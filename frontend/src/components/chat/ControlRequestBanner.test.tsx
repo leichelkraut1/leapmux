@@ -941,6 +941,26 @@ describe('ControlRequestActions', () => {
     return state
   }
 
+  it('ignores a pointer click on a request that just appeared', () => {
+    vi.useFakeTimers()
+    try {
+      const onDecide = vi.fn()
+      render(() => (
+        <ControlRequestActions request={testControlRequest({ agentId: 'a1', requestId: 'perm-1' })} answerState={createControlAnswerState()} onDecide={onDecide} hasEditorContent={false} onTriggerSend={vi.fn()} />
+      ))
+      const allow = screen.getByTestId('control-allow-btn')
+      vi.advanceTimersByTime(100)
+      fireEvent.click(allow, { detail: 1 })
+      expect(onDecide).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(600)
+      fireEvent.click(allow, { detail: 1 })
+      expect(onDecide).toHaveBeenCalledOnce()
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('shows a spinner while a decision waits for the Worker, and removes it with the answer', () => {
     const state = renderActions(testControlRequest({ agentId: 'a1', requestId: 'perm-1' }))
     expect(screen.queryByTestId('control-response-pending')).toBeNull()

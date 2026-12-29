@@ -10,6 +10,7 @@ import { AgentInfoSchema, AgentProvider, AgentStatus, AnswerControlRequestSchema
 import { ListMySharedChatsResponseSchema, SharedChatSchema } from '~/generated/proto/leapmux/v1/sharing_pb'
 import { WorkerPrivateEventSchema } from '~/generated/proto/leapmux/v1/worker_private_pb'
 import { getLayoutBridge, setLayoutBridge } from '~/lib/layout'
+import { takeSharedAccessEnded } from '~/lib/sharedAccessEnded'
 import { getEditorRef } from '~/stores/editorRef.store'
 import { workerInfoStore } from '~/stores/workerInfo.store'
 import { settle } from '~/test-support/async'
@@ -74,8 +75,11 @@ const WORKER_ALLOWED = new Set([
   'WorkerSystemService/Ping',
 ])
 
-const session = vi.hoisted(() => ({ asks: false, run: vi.fn(async () => false) }))
-vi.mock('~/hooks/useLogOut', () => ({ useLogOut: () => ({ run: session.run, asks: () => session.asks }) }))
+const session = vi.hoisted(() => ({ asks: false, signedIn: true, run: vi.fn(async () => false), options: vi.fn() }))
+vi.mock('~/hooks/useLogOut', () => ({ useLogOut: (options: unknown) => {
+  session.options(options)
+  return { run: session.run, asks: () => session.asks }
+} }))
 vi.mock('@solidjs/router', async importOriginal => ({
   ...await importOriginal<typeof import('@solidjs/router')>(),
   useNavigate: () => vi.fn(),
@@ -83,7 +87,9 @@ vi.mock('@solidjs/router', async importOriginal => ({
 vi.mock('~/context/AuthContext', async importOriginal => ({
   ...await importOriginal<typeof import('~/context/AuthContext')>(),
   useAuth: () => ({
-    user: () => ({ id: TEST_USER_ID, sharedOnly: true }),
+    user: () => session.signedIn
+      ? { id: TEST_USER_ID, sharedOnly: true, email: 'guest@example.com' }
+      : null,
     isAuthenticated: () => true,
     hubUserId: () => TEST_USER_ID,
     storageAccount: () => TEST_ACCOUNT,
@@ -182,6 +188,8 @@ function mount() {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
   setLayoutBridge(null)
+  session.signedIn = true
+  takeSharedAccessEnded()
   workerCalls.length = 0
   hubCalls.length = 0
   privateListeners = []
@@ -253,7 +261,7 @@ describe('sharedShell', () => {
 
   it('says so when no chat is shared', async () => {
     mount()
-    expect(await screen.findByText('No chats are shared with you yet.')).toBeInTheDocument()
+    expect(await screen.findByText('Nothing is shared with guest@example.com yet. New chats appear here by themselves.')).toBeInTheDocument()
     expect(rows()).toEqual([])
     expect(workerCalls).toEqual([])
   })
@@ -282,7 +290,7 @@ describe('sharedShell', () => {
 
     list.mockResolvedValue(answer())
     await nextPoll()
-    expect(await screen.findByText('No chats are shared with you yet.')).toBeInTheDocument()
+    expect(await screen.findByText('Nothing is shared with guest@example.com yet. New chats appear here by themselves.')).toBeInTheDocument()
     expect(screen.getByTestId('shared-chat').inert).toBe(true)
     // The list still works after it was empty.
     list.mockResolvedValue(answer(chat('agent-1')))
@@ -498,11 +506,51 @@ describe('sharedShell', () => {
 
   it('offers About and Log Out and nothing else', async () => {
     mount()
-    await screen.findByText('No chats are shared with you yet.')
+    await screen.findByText('Nothing is shared with guest@example.com yet. New chats appear here by themselves.')
     const items = [...screen.getByTestId('shared-menu').querySelectorAll('[role="menuitem"]')]
     expect(items.map(item => item.textContent)).toEqual(['About…', 'Log Out'])
     fireEvent.click(items[1]!)
     expect(session.run).toHaveBeenCalledOnce()
+    // The account is text, and a guest gets no question about local data.
+    expect(screen.getByTestId('shared-account-email')).toHaveTextContent('guest@example.com')
+    expect(session.options).toHaveBeenCalledWith({ dataAtLogOut: 'keep' })
+  })
+
+  it('marks a session that ended without Log Out', () => {
+    const { unmount } = mount()
+    session.signedIn = false
+    unmount()
+    expect(takeSharedAccessEnded()).toBe(true)
+  })
+
+  it('marks nothing after Log Out', async () => {
+    const { unmount } = mount()
+    session.run.mockImplementationOnce(async () => {
+      session.signedIn = false
+      unmount()
+      return true
+    })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Log Out', hidden: true }))
+    await settle()
+    expect(session.run).toHaveBeenCalled()
+    expect(takeSharedAccessEnded()).toBe(false)
+  })
+
+  it('keeps the title of a chat after a reload while its PC is offline', async () => {
+    titles['agent-1'] = 'Line 4 report'
+    list.mockResolvedValue(answer(chat('agent-1')))
+    const first = mount()
+    await waitFor(() => expect(rowTexts()).toEqual(['Line 4 report']))
+    await settle()
+    first.unmount()
+
+    vi.mocked(channelManager.getOrOpenChannel).mockRejectedValue(new Error('worker offline'))
+    vi.mocked(channelManager.callWorker).mockRejectedValue(new Error('worker offline'))
+    list.mockResolvedValue(answer(chat('agent-1', 'w-1', false)))
+    mount()
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    expect(rows()[0]).toHaveTextContent('Line 4 report')
+    expect(rows()[0]).toHaveTextContent('Offline')
   })
 
   it('holds back a startup prompt on a phone until its chat is open', async () => {

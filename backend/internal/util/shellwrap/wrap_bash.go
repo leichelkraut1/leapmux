@@ -32,6 +32,24 @@ func (p *PreparedLaunch) writeBashInvocation(script string) (string, error) {
 	if err := os.WriteFile(path, []byte(bashInvocationSetup+script), 0o600); err != nil {
 		return "", errors.Join(fmt.Errorf("write the Git Bash invocation: %w", err), p.Close())
 	}
-	slashPath := strings.ReplaceAll(filepath.ToSlash(path), `\`, `/`)
-	return bashInvocationPrefix + shellquote.POSIX.Quote(slashPath), nil
+	return bashInvocationPrefix + posixScriptPath(path), nil
+}
+
+// writePosixProbe writes a probe script that is too long for the command line
+// of Git Bash to a file, and returns the command that reads it.
+func (p *PreparedLaunch) writePosixProbe(script string) (string, error) {
+	dir, err := p.makeInvocationDirectory("leapmux-posix-probe-")
+	if err != nil {
+		return "", fmt.Errorf("create the probe script directory: %w", err)
+	}
+	path := filepath.Join(dir, "probe.sh")
+	if err := os.WriteFile(path, []byte(script), 0o600); err != nil {
+		return "", errors.Join(fmt.Errorf("write the probe script: %w", err), p.Close())
+	}
+	return ". " + posixScriptPath(path), nil
+}
+
+// posixScriptPath quotes path for a POSIX shell, with forward slashes.
+func posixScriptPath(path string) string {
+	return shellquote.POSIX.Quote(strings.ReplaceAll(filepath.ToSlash(path), `\`, `/`))
 }

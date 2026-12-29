@@ -16,6 +16,7 @@ import { createAuthMethodSelection } from '~/lib/authMethodSelection'
 import { createCaptchaForm } from '~/lib/captchaForm'
 import { followDestination, postSignInDestination } from '~/lib/postAuthNavigate'
 import { stringParam } from '~/lib/searchParam'
+import { takeSharedAccessEnded } from '~/lib/sharedAccessEnded'
 import { isEmailEnabled, isSignupEnabled, isSoloMode, loadOAuthProviders } from '~/lib/systemInfo'
 import { isPasskeyCeremonyCancelled } from '~/lib/webauthn'
 import { errorText, pageCard } from '~/styles/shared.css'
@@ -26,9 +27,9 @@ export const PROVIDER_WAIT_MS = 4_000
 
 /** The answers of the Hub to a refused provider sign-in, by the value of `denied`. */
 const DENIED_MESSAGES = new Map([
-  ['1', 'This account does not have access. Ask the administrator to add your email.'],
+  ['1', 'This account is not invited. Ask the person who invited you to add your email, or choose another account.'],
   ['email', 'The sign-in provider did not confirm an email address for this account.'],
-  ['linked', 'Your email is already linked to another account of this provider. Ask the administrator for help.'],
+  ['linked', 'Your email is already linked to another account of this provider. Ask the person who invited you for help.'],
 ])
 
 export const LoginPage: Component = () => {
@@ -68,7 +69,11 @@ export const LoginPage: Component = () => {
   const providersLead = () => hasProviders() && !gaveUpWaiting()
   const [passwordOpen, setPasswordOpen] = createSignal(false)
   const formShown = () => !waiting() && (!providersLead() || passwordOpen())
+  const accessEnded = takeSharedAccessEnded()
   const denied = () => DENIED_MESSAGES.get(stringParam(searchParams.denied) ?? '')
+    ?? (accessEnded
+      ? 'You were signed out. If you cannot sign in again, ask the person who invited you.'
+      : undefined)
   const captcha = createCaptchaForm()
   let usernameRef!: HTMLInputElement
   let passwordRef!: HTMLInputElement

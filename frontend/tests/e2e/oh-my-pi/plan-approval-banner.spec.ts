@@ -105,7 +105,7 @@ ohMyPiTest('rejects a native Oh My Pi plan with feedback and keeps planning', as
     await expect(banner).toContainText('Plan ready for review')
     const observed = await waitForOneNativeControl(watch)
     await enterControlFeedback(page, 'Keep changes read-only')
-    await expect(planReviewButton(page, 'reject')).toHaveText('Send Feedback')
+    await expect(planReviewButton(page, 'reject')).toHaveText('Reject with Message')
     await answerPlanReview(page, 'reject')
 
     await modelScript.waitForSteps(start + 3)

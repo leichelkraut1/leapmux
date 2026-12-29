@@ -77,7 +77,7 @@ describe('sendScriptedTurn', () => {
     const log: string[] = []
     await sendScriptedTurn(page, recordingScript(log, 0))
     expect(log).toEqual(['queue 6912', 'wait 1'])
-    expect(sendMessage).toHaveBeenCalledWith(page, `[marked] ${ARITHMETIC_TURN.prompt}`, undefined)
+    expect(sendMessage).toHaveBeenCalledWith(page, `[marked] ${ARITHMETIC_TURN.prompt}`, undefined, undefined)
   })
 
   it('refuses an empty answer before it queues anything', async () => {

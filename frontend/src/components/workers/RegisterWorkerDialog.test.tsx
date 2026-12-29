@@ -56,6 +56,12 @@ vi.mock('~/lib/systemInfo', () => ({
   isCaptchaEnabled: () => false,
 }))
 
+const mockPlatform = vi.hoisted(() => vi.fn(() => 'linux'))
+vi.mock('~/lib/shortcuts/platform', async importOriginal => ({
+  ...await importOriginal<typeof import('~/lib/shortcuts/platform')>(),
+  getPlatform: mockPlatform,
+}))
+
 const mockHubOrigin = vi.fn<() => string>()
 vi.mock('~/lib/hubSite', () => ({
   hubOrigin: () => mockHubOrigin(),
@@ -157,6 +163,18 @@ describe('RegisterWorkerDialog', () => {
     })
   })
 
+  it.each([
+    { platform: 'windows' as const, choice: 'Windows' },
+    { platform: 'mac' as const, choice: 'Mac / Linux' },
+    { platform: 'linux' as const, choice: 'Mac / Linux' },
+  ])('starts with the command for this computer ($platform)', async ({ platform, choice }) => {
+    mockPlatform.mockReturnValueOnce(platform)
+    renderDialog()
+    await screen.findByTestId('registration-command')
+    expect(screen.getByRole('radio', { name: choice })).toBeChecked()
+    expect(screen.getByRole('link', { name: 'Installation' })).toHaveAttribute('href', 'https://leapmux.dev/docs/getting-started/installation/')
+  })
+
   it('copies the start command separately', async () => {
     renderDialog()
     await screen.findByTestId('start-command')
@@ -170,7 +188,7 @@ describe('RegisterWorkerDialog', () => {
     mockWorkerHubUrl.mockReturnValue('unix:/tmp/a\'s hub.sock')
     renderDialog()
     await screen.findByTestId('registration-command')
-    fireEvent.click(screen.getByRole('radio', { name: 'PowerShell' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Windows' }))
     const command = screen.getByTestId('registration-command').textContent!
     expect(command).toContain('System.Diagnostics.ProcessStartInfo')
     expect(command).toContain(`$info.Arguments = 'daemon worker register --hub "unix:/tmp/a''s hub.sock"'`)
@@ -394,10 +412,10 @@ describe('RegisterWorkerDialog', () => {
     })
     expect(cmdEl.textContent).toContain(`--name 'GPU Box'`)
 
-    fireEvent.click(screen.getByRole('radio', { name: 'PowerShell' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Windows' }))
     expect(cmdEl.textContent).toContain(`--name "GPU Box"`)
 
-    fireEvent.click(screen.getByRole('radio', { name: 'POSIX' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Mac / Linux' }))
     fireEvent.click(screen.getByTestId('email-registration-instructions'))
     await waitFor(() => expect(mockEmail).toHaveBeenCalledOnce())
     expect(mockEmail.mock.calls[0]?.[0]).toMatchObject({

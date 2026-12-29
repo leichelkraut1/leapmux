@@ -2657,6 +2657,7 @@ export const AppShell: Component = () => {
       gitToplevel: ref.gitToplevel,
       branchName: ref.branchName,
       isWorktree: ref.isWorktree,
+      changedPaths: (repoGitStore.peek(repoKey(ref.workerId, ref.gitToplevel))?.files ?? []).map(file => file.path),
     }),
     onPush: ref => void pushBranch(ref),
     onOpenPullRequest: (ref, originUrl) => void openPullRequest(ref, originUrl),
@@ -3533,7 +3534,12 @@ export const AppShell: Component = () => {
     get inspectingDraft() { return !!inspectionDraft() },
     get fileTreePath() { return fileTreePath() },
     onFileSelect: setFileTreePath,
-    onFileOpen: (path, source) => void tabOps.handleFileOpen(path, source, filesContext()),
+    onFileOpen: (path, source) => {
+      // The tree covers the file on a phone.
+      if (isMobileLayout())
+        closeMobileOverlay()
+      void tabOps.handleFileOpen(path, source, filesContext())
+    },
     onFileOpenAsChild: (path, openSource) => chooseFileParent(path, getCurrentTabContext(), openSource),
     get isActiveWorkspaceArchived() { return isActiveWorkspaceArchived() },
     get showGoalsAndTodos() { return showGoalsAndTodos() },
@@ -3984,6 +3990,17 @@ export const AppShell: Component = () => {
                         return tab?.workerId === workerId
                           ? workspaceStore.state.workspaces.find(w => w.id === tab.workspaceId)?.title
                           : undefined
+                      }}
+                      chats={() => tabView.all().filter(tab => tab.type === TabType.AGENT).map(tab => ({
+                        workerId: tab.workerId ?? '',
+                        agentId: tab.id,
+                        title: tab.title || tab.cachedTitle || '',
+                      }))}
+                      onOpenChat={(agentId) => {
+                        setShowTranscriptSearch(false)
+                        const tab = tabView.getAgentTab(agentId)
+                        if (tab)
+                          revealTab(tab)
                       }}
                       onOpenHit={hit => void openTranscriptHit(hit)}
                       onClose={() => { setShowTranscriptSearch(false) }}

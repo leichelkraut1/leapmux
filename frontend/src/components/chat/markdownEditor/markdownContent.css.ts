@@ -479,6 +479,20 @@ globalStyle(`${markdownContent} table caption`, {
   textAlign: 'start',
 })
 
+// A cell keeps its words whole. The table scrolls sideways when it does not fit, and the page never does.
+globalStyle(`${markdownContent} :is(th, td)`, {
+  wordBreak: 'normal',
+  overflowWrap: 'normal',
+})
+
+// A table of a component has a class and its own scroll frame. A table of the Markdown text is its own frame.
+globalStyle(`${markdownContent} table:not([class])`, {
+  display: 'block',
+  width: 'fit-content',
+  maxWidth: '100%',
+  overflowX: 'auto',
+})
+
 globalStyle(`${markdownContent} img[width]:not([height])`, {
   height: 'auto',
 })

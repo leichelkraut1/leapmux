@@ -27,17 +27,23 @@ function result(hits: TranscriptHit[], extra: Partial<TranscriptSearchResult> = 
 
 function mount(onlineWorkerIds: string[] = ['w1', 'w2']) {
   const onOpenHit = vi.fn()
+  const onOpenChat = vi.fn()
   render(() => (
     <TranscriptSearchDialog
       onlineWorkerIds={() => onlineWorkerIds}
       workspaceTitleOf={(_workerId, agentId) => agentId === 'closed-view'
         ? undefined
         : 'Website'}
+      chats={() => [
+        { workerId: 'w1', agentId: 'a7', title: 'Fix login bug' },
+        { workerId: 'w1', agentId: 'a8', title: '' },
+      ]}
+      onOpenChat={onOpenChat}
       onOpenHit={onOpenHit}
       onClose={() => {}}
     />
   ))
-  return onOpenHit
+  return Object.assign(onOpenHit, { onOpenChat })
 }
 
 async function type(value: string) {
@@ -113,6 +119,33 @@ describe('TranscriptSearchDialog', () => {
     mount()
     await type('text')
     expect(screen.getByTestId<HTMLButtonElement>('transcript-search-hit').disabled).toBe(true)
+  })
+
+  it('lists the matching chat titles at once, above the messages, and opens the chat', async () => {
+    searchTranscripts.mockResolvedValue(result([hit('a1')]))
+    const { onOpenChat } = mount()
+    fireEvent.input(screen.getByTestId('transcript-search-input'), { target: { value: 'LOGIN' } })
+    const title = screen.getByTestId('transcript-search-title-hit')
+    expect(title).toHaveTextContent('Fix login bug')
+    expect(title).toHaveTextContent('Chat title')
+    expect(title.querySelector('strong')).toHaveTextContent('login')
+    expect(searchTranscripts).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(300)
+    expect(status()).toBe('2 matches.')
+    expect(title.compareDocumentPosition(screen.getByTestId('transcript-search-hit')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(title)
+    expect(onOpenChat).toHaveBeenCalledExactlyOnceWith('a7')
+  })
+
+  it('shows a snippet without quote marks and Markdown marks, with each match in bold', async () => {
+    searchTranscripts.mockResolvedValue(result([{ ...hit('a1'), snippet: '"**Error:** <b>the</b> `error` (x)"' }]))
+    mount()
+    await type('error')
+    const row = screen.getByTestId('transcript-search-hit')
+    expect(row).toHaveTextContent('Error: <b>the</b> error (x)')
+    expect([...row.querySelectorAll('strong')].map(match => match.textContent)).toEqual(['Error', 'error'])
+    expect(row.querySelector('b')).toBeNull()
   })
 
   it('reports that no Worker is online', async () => {

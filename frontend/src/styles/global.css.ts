@@ -922,6 +922,15 @@ globalStyle('.toast', {
   },
 })
 
+// Above the composer and the request buttons, so a toast never covers Send or Allow.
+globalStyle('.toast-container[data-placement^="bottom"]', {
+  '@layer': {
+    [oatOverride]: {
+      bottom: 'calc(6rem + env(safe-area-inset-bottom))',
+    },
+  },
+})
+
 // Tight 2px input focus halo matching the OAuth pages and documentation site.
 const TEXT_INPUT_SELECTOR
   = ':where(input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=submit], [type=reset], [type=button]), textarea, select)'

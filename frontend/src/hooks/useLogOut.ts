@@ -1,3 +1,4 @@
+import type { DataAtLogOut } from '~/lib/browserPreferences'
 import { useAuth } from '~/context/AuthContext'
 import { usePreferences } from '~/context/PreferencesContext'
 import { promptForLogOut } from '~/lib/logOutPrompt'
@@ -23,14 +24,17 @@ let running: Promise<boolean> | null = null
  * Only this path deletes data. A session that expired, or that somebody ended from
  * another device, ends without a question and deletes nothing more than the cached
  * messages and code.
+ *
+ * `dataAtLogOut` replaces the stored choice, for a person that has no Preferences to change it.
  */
-export function useLogOut(): LogOut {
+export function useLogOut(options: { dataAtLogOut?: DataAtLogOut } = {}): LogOut {
   const auth = useAuth()
   const preferences = usePreferences()
+  const dataAtLogOut = () => options.dataAtLogOut ?? preferences.dataAtLogOut()
 
   const logOut = async (): Promise<boolean> => {
     const scope = auth.workerTrustScope()
-    const answer = await promptForLogOut(preferences.dataAtLogOut(), scope.signal)
+    const answer = await promptForLogOut(dataAtLogOut(), scope.signal)
     // The session of the question can be gone, also in favor of a new one.
     if (answer === null || scope.signal.aborted || auth.workerTrustScope() !== scope)
       return false
@@ -47,6 +51,6 @@ export function useLogOut(): LogOut {
       })
       return running
     },
-    asks: () => preferences.dataAtLogOut() === 'ask',
+    asks: () => dataAtLogOut() === 'ask',
   }
 }

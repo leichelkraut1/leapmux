@@ -244,14 +244,14 @@ export type MessageEntry = 'type' | 'insert'
  * A line with a markdown trigger, such as backticks, can differ, because only typing presses each key.
  * Use `type` for such a line.
  */
-export async function enterMessageText(page: Page, text: string, entry: MessageEntry): Promise<void> {
-  if (entry === 'type') {
+export async function enterMessageText(page: Page, text: string, entry: MessageEntry, newLineKey = 'Enter'): Promise<void> {
+  if (entry === 'type' && newLineKey === 'Enter') {
     await page.keyboard.type(text)
     return
   }
   for (const [index, line] of text.split('\n').entries()) {
     if (index > 0)
-      await page.keyboard.press('Enter')
+      await page.keyboard.press(newLineKey)
     if (line !== '')
       await page.keyboard.insertText(line)
   }
@@ -366,16 +366,19 @@ export async function resumeQueueAfterFailure(page: Page, state: QueueAfterFailu
  * Send a message through the ProseMirror editor with no inter-key delay.
  * ProseMirror handles the ordered key events synchronously. The former 100ms delay added about five seconds to each arithmetic prompt.
  * Tests of input rules, mention triggers, and slash commands retain their deliberate local typing intervals.
+ * `sendKey` differs for a guest, whose Enter key sends by default.
  */
-export async function sendMessage(page: Page, text: string, entry: MessageEntry = 'type') {
+export async function sendMessage(page: Page, text: string, entry: MessageEntry = 'type', sendKey = `${PLATFORM_MOD}+Enter`) {
   const editor = await focusComposer(page)
   // The send can raise a control request at once (a native editor request, an MCP form), and its banner then hides
   // this composer. A `:visible` locator stops matching the hidden composer, and an unscoped one is ambiguous when
   // another tab mounts its own composer. So the clear check holds the element that received the text.
   const sent = await editor.elementHandle()
   try {
-    await enterMessageText(page, text, entry)
-    await page.keyboard.press(`${PLATFORM_MOD}+Enter`)
+    await enterMessageText(page, text, entry, sendKey === 'Enter'
+      ? 'Shift+Enter'
+      : 'Enter')
+    await page.keyboard.press(sendKey)
     // Wait for the composer to clear after it accepts the send. This prevents the caller from proceeding before that local acknowledgement.
     await expect.poll(() => sent.evaluate(element => element.textContent ?? ''), {
       message: 'the composer that received the message must clear after the send',
@@ -692,7 +695,7 @@ export async function choosePlanClearContext(page: Page): Promise<void> {
 
 /**
  * Type `reason` into the composer, which holds the feedback of an open control request.
- * Most requests then relabel the Deny button "Send feedback". The caller checks the label, because it differs by request.
+ * Most requests then relabel the Deny button "Deny with Message". The caller checks the label, because it differs by request.
  */
 export async function enterControlFeedback(page: Page, reason: string): Promise<void> {
   if (reason.trim() === '')

@@ -6,8 +6,9 @@ import Braces from 'lucide-solid/icons/braces'
 import Check from 'lucide-solid/icons/check'
 import ChevronDown from 'lucide-solid/icons/chevron-down'
 import Square from 'lucide-solid/icons/square'
-import { createMemo, createUniqueId, Match, onCleanup, Show, Switch } from 'solid-js'
+import { createComputed, createMemo, createSignal, createUniqueId, Match, on, onCleanup, Show, Switch } from 'solid-js'
 import { workerAgent } from '~/api/workerRpc'
+import { Icon } from '~/components/common/Icon'
 import { IconButton } from '~/components/common/IconButton'
 import { Spinner } from '~/components/common/Spinner'
 import { ControlResponseState } from '~/generated/proto/leapmux/v1/agent_pb'
@@ -15,6 +16,7 @@ import { useCopyButton } from '~/hooks/useCopyButton'
 import { uint8ArrayToBase64 } from '~/lib/base64'
 import { prettifyJson } from '~/lib/jsonFormat'
 import { getTabInstanceId } from '~/lib/sync/clientId'
+import { requestInstanceId } from '~/stores/control.store'
 import * as styles from './ControlRequestBanner.css'
 import { AskUserQuestionActions, AskUserQuestionContent } from './controls/AskUserQuestionControl'
 import { actionButtonClass, ControlActionRow } from './controls/ControlActionRow'
@@ -29,6 +31,12 @@ import { PermissionRequestContent } from './controls/PermissionRequestContent'
 import { PlanApprovalContent } from './controls/PlanApprovalContent'
 import { TocLayoutShiftProvider } from './markdownToc/tocLayoutShiftContext'
 import { MarkdownPlanLayout } from './widgets/MarkdownPlanLayout'
+
+/**
+ * How long a new request ignores a pointer. Its buttons appear where Send was, so a tap that was
+ * meant for Send would otherwise answer a request that nobody read.
+ */
+export const NEW_REQUEST_GUARD_MS = 600
 
 // The banner classifies nothing. It draws the prompt that the Worker read from the
 // request, which its caller hands to the content half and to the actions half.
@@ -143,13 +151,15 @@ export const ControlRequestContent: Component<BannerContentProps> = (props) => {
               */}
               <Show when={props.onInterrupt}>
                 {interrupt => (
-                  <IconButton
-                    icon={Square}
-                    size="sm"
+                  <button
+                    type="button"
+                    class={actionButtonClass(true)}
                     onClick={() => interrupt()()}
-                    title="Interrupt"
                     data-testid="control-interrupt"
-                  />
+                  >
+                    <Icon icon={Square} size="xs" fill="currentColor" />
+                    Interrupt
+                  </button>
                 )}
               </Show>
               <IconButton
@@ -257,7 +267,7 @@ export const ControlRequestContent: Component<BannerContentProps> = (props) => {
                     )}
                   </Match>
                   <Match when={surfaceOf(props.controlSurface, 'permission')}>
-                    {permission => <PermissionRequestContent request={request()} source={permission().permission} />}
+                    {permission => <PermissionRequestContent request={request()} source={permission().permission} guest={props.guest} />}
                   </Match>
                 </Switch>
               </TocLayoutShiftProvider>
@@ -276,12 +286,24 @@ export const ControlRequestActions: Component<BannerActionsProps> = (props) => {
     props.ownClientId ?? getTabInstanceId(),
     props.answerState.responsePending(),
   )
+  const [isNew, setIsNew] = createSignal(false)
+  createComputed(on(() => props.request && requestInstanceId(props.request), (instance) => {
+    if (!instance)
+      return
+    setIsNew(true)
+    const timer = setTimeout(setIsNew, NEW_REQUEST_GUARD_MS, false)
+    onCleanup(() => clearTimeout(timer))
+  }))
 
   return (
     <Show when={props.request}>
       {request => (
         <fieldset
           data-testid="control-actions"
+          // The E2E tests wait until this mark is gone.
+          data-new-request={isNew()
+            ? ''
+            : undefined}
           disabled={!props.answerState.ready() || props.answerState.responsePending()}
           aria-busy={!props.answerState.ready() || props.answerState.responsePending()
             ? 'true'
@@ -289,7 +311,9 @@ export const ControlRequestActions: Component<BannerActionsProps> = (props) => {
           style={{ display: 'contents' }}
           ref={(element) => {
             const blockUntilReady = (event: MouseEvent) => {
-              if (props.answerState.ready() && !props.answerState.responsePending())
+              // `detail` is 0 for a click that the keyboard makes.
+              const tooSoon = isNew() && event.detail > 0
+              if (props.answerState.ready() && !props.answerState.responsePending() && !tooSoon)
                 return
               event.preventDefault()
               event.stopPropagation()

@@ -211,7 +211,7 @@ claudeTest('refuses a permission prompt with an attached file and delivers its s
   await expect(attachmentPills(native.page)).toContainText('perm-evidence.txt')
   await expectAttachmentStripBetweenBannerAndEditor(native.page)
 
-  await expect(controlButton(native.page, 'deny')).toHaveText('Send Feedback')
+  await expect(controlButton(native.page, 'deny')).toHaveText('Deny with Message')
   await expectActionRowAtComposerEdge(native.page, 'a refusal with a file')
   await answerControl(native.page, 'deny')
   await expectNoControlBanner(native.page)

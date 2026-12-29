@@ -150,7 +150,7 @@ claudeTest.describe('native question controls', () => {
     await expectQuestionAnswers(page, modelScript, before, ['Red', 'Large'])
   })
 
-  claudeTest('fills unanswered questions through YOLO', async ({ page, authenticatedWorkspace, modelScript }) => {
+  claudeTest('fills unanswered questions through Answer for Me', async ({ page, authenticatedWorkspace, modelScript }) => {
     const before = await askQuestions(claude(page, modelScript), [COLOR_Q_2, SIZE_Q])
 
     await waitForControlBanner(page)
@@ -158,11 +158,11 @@ claudeTest.describe('native question controls', () => {
     // Answer only question 1
     await pickQuestionOption(controlBanner(page), 'Red')
 
-    // YOLO stays available while the second question is unanswered.
+    // Answer for Me stays available while the second question is unanswered.
     const yolo = controlButton(page, 'yolo')
     await expect(yolo).toBeVisible()
 
-    // Click YOLO
+    await expect(yolo).toHaveText('Answer for Me')
     await yolo.click()
 
     await expectQuestionAnswers(page, modelScript, before, ['Red', 'Go with the recommended option.'])

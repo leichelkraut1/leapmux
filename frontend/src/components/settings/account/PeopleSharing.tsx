@@ -2,13 +2,14 @@ import type { Component } from 'solid-js'
 import type { StatusMessage } from '~/components/common/StatusLine'
 import type { SharingPerson } from '~/generated/proto/leapmux/v1/sharing_pb'
 import type { ShareableChat } from '~/stores/shareableChats.store'
-import { ConnectError } from '@connectrpc/connect'
+import { Code, ConnectError } from '@connectrpc/connect'
 import { createEffect, createMemo, createSignal, For, onMount, Show, untrack } from 'solid-js'
 import { createStore, produce } from 'solid-js/store'
 import { sharingClient } from '~/api/clients'
 import { ClippedText } from '~/components/common/ClippedText'
 import { ConfirmButton } from '~/components/common/ConfirmButton'
 import { StatusLine } from '~/components/common/StatusLine'
+import { useAuth } from '~/context/AuthContext'
 import { formatErrorMessage } from '~/lib/errors'
 import { shareableChats, takeShareTarget } from '~/stores/shareableChats.store'
 import { srOnly } from '~/styles/shared.css'
@@ -41,13 +42,16 @@ function personRow(person: SharingPerson): PersonRow {
   }
 }
 
-/** An account made with a username alone has no email, and its row still removes it. */
-function personName(person: PersonRow): string {
-  return person.email || `No email (${person.userId.slice(0, 8)})`
+/** A request that never reached the Hub: `fetch` rejects with a TypeError, whose text differs in each browser. */
+function isUnreachable(err: unknown): boolean {
+  return err instanceof TypeError
+    || (err instanceof ConnectError && (err.code === Code.Unavailable || err.cause instanceof TypeError))
 }
 
 /** The sentence of the Hub without the error code that Connect puts before it. */
 function errorText(err: unknown, fallback: string): string {
+  if (isUnreachable(err))
+    return `${fallback}. Check the connection.`
   return err instanceof ConnectError
     ? err.rawMessage
     : formatErrorMessage(err, fallback)
@@ -71,6 +75,7 @@ const SkeletonRows: Component = () => (
  * rows beneath it carry buttons, and a button must not move under a click.
  */
 export const PeopleSharing: Component = () => {
+  const auth = useAuth()
   const [people, setPeople] = createStore<PersonRow[]>([])
   const [loadState, setLoadState] = createSignal<'loading' | 'ready' | 'failed'>('loading')
   const [message, setMessage] = createSignal<StatusMessage | null>(null)
@@ -87,10 +92,24 @@ export const PeopleSharing: Component = () => {
   let emailField!: HTMLInputElement
   let addButton!: HTMLButtonElement
   let peopleList!: HTMLUListElement
+  let peoplePane!: HTMLElement
+  let chatPane!: HTMLElement
+
+  /** An account made with a username alone has no email, and its row still removes it. */
+  const personName = (person: PersonRow): string => {
+    if (person.email)
+      return person.email
+    const me = auth.user()
+    return me?.id === person.userId
+      ? `${me.displayName || me.username} (You)`
+      : `No email (${person.userId.slice(0, 8)})`
+  }
 
   const report = (type: StatusMessage['type'], text: string) => setMessage({ type, text })
 
-  onMount(async () => {
+  const load = async () => {
+    setLoadState('loading')
+    setMessage(null)
     try {
       const { people: loaded } = await sharingClient.listPeople({})
       setPeople(loaded.map(personRow))
@@ -101,7 +120,8 @@ export const PeopleSharing: Component = () => {
       report('error', errorText(err, 'Failed to load the people'))
       setLoadState('failed')
     }
-  })
+  }
+  onMount(() => void load())
 
   const add = async (event: Event) => {
     event.preventDefault()
@@ -123,10 +143,14 @@ export const PeopleSharing: Component = () => {
       if (document.activeElement === addButton)
         emailField.focus()
       setEmail('')
-      report('success', `${person.email} can sign in now.`)
+      report('success', person.hasSignedIn
+        ? `${person.email} already has access.`
+        : `${person.email} can sign in now. LeapMux sends no email, so give them this address: ${location.origin}`)
     }
     catch (err) {
-      report('error', errorText(err, 'Failed to add the person'))
+      report('error', err instanceof ConnectError && err.code === Code.InvalidArgument
+        ? 'This is not a valid email address.'
+        : errorText(err, 'Failed to add the person'))
     }
     finally {
       setAdding(false)
@@ -215,19 +239,47 @@ export const PeopleSharing: Component = () => {
   const [filter, setFilter] = createSignal(requestedChat?.title ?? '')
 
   // Only the user removes a row, by typing. A name that changes under the same filter can add its
-  // row at the end, and takes none away, so no checkbox moves under a click.
-  const shown = createMemo<{ target: string | undefined, query: string, rows: ChatRow[] }>((prev) => {
+  // row at the end, and takes none away, so no checkbox moves under a click. For the same reason,
+  // the chats that the selected person has come first as they were at the selection, and a tick
+  // moves none.
+  interface Shown { target: string | undefined, query: string, person: string | null, shared: number, rows: ChatRow[] }
+  const shown = createMemo<Shown>((prev) => {
     const target = targetId()
     const query = filter().trim().toLowerCase()
+    const person = selectedId()
     const matching = chats.filter(chat => target === undefined
       ? [chat.title, chat.workerName, chat.workspaceTitle].some(text => text.toLowerCase().includes(query))
       : chat.agentId === target)
-    const kept = prev.target === target && prev.query === query
-      ? prev.rows
-      : []
-    return { target, query, rows: [...kept, ...matching.filter(chat => !kept.includes(chat))] }
-  }, { target: undefined, query: '', rows: [] })
+    if (prev.target === target && prev.query === query && prev.person === person)
+      return { ...prev, rows: [...prev.rows, ...matching.filter(chat => !prev.rows.includes(chat))] }
+    const ids = new Set(untrack(() => [...people.find(row => row.userId === person)?.agentIds ?? []]))
+    const has = (chat: ChatRow) => ids.has(chat.agentId)
+    const shared = matching.filter(has)
+    return { target, query, person, shared: shared.length, rows: [...shared, ...matching.filter(chat => !has(chat))] }
+  }, { target: undefined, query: '', person: null, shared: 0, rows: [] })
   const shownChats = () => shown().rows
+  /** The heading above a row, or undefined when the row continues the group above it. */
+  const headingAt = (index: number): string | undefined => {
+    const { rows, shared } = shown()
+    if (index < shared) {
+      return index === 0
+        ? 'Shared'
+        : undefined
+    }
+    return index === shared || rows[index - 1]?.workspaceId !== rows[index]?.workspaceId
+      ? rows[index]?.workspaceTitle
+      : undefined
+  }
+
+  // "Share…" is about the chats, and in one column they start below the people.
+  let revealed = requestedChat === undefined
+  createEffect(() => {
+    if (revealed || loadState() !== 'ready' || !shareableChats.ready)
+      return
+    revealed = true
+    if (chatPane.getBoundingClientRect().top >= peoplePane.getBoundingClientRect().bottom)
+      chatPane.scrollIntoView({ block: 'nearest' })
+  })
 
   return (
     <div class={styles.page} data-testid="people-sharing">
@@ -255,15 +307,17 @@ export const PeopleSharing: Component = () => {
         <StatusLine message={message()} />
       </div>
       <div class={styles.panes}>
-        <section class={styles.pane}>
+        <section ref={peoplePane} class={styles.pane}>
           <h4 class={styles.paneTitle}>People</h4>
           <div class={styles.paneHint}>Select a person to choose their chats.</div>
-          <ul ref={peopleList} class={styles.list} data-testid="people-list" aria-label="People" tabIndex={-1}>
+          <ul ref={peopleList} class={styles.peopleList} data-testid="people-list" aria-label="People" tabIndex={-1}>
             <Show when={loadState() === 'loading'}>
               <SkeletonRows />
             </Show>
             <Show when={loadState() === 'failed'}>
-              <li class={styles.emptyRow}>Reopen this page to try again.</li>
+              <li class={styles.emptyRow}>
+                <button type="button" class={`small outline ${styles.retryButton}`} onClick={() => void load()}>Try Again</button>
+              </li>
             </Show>
             <For each={people}>
               {person => (
@@ -299,8 +353,22 @@ export const PeopleSharing: Component = () => {
                       />
                     </button>
                     <span class={styles.count}>
-                      <span class={srOnly}>{'Shared chats: '}</span>
-                      {person.agentIds.length}
+                      <Show
+                        when={targetId()}
+                        fallback={(
+                          <>
+                            <span class={srOnly}>{'Shared chats: '}</span>
+                            {person.agentIds.length}
+                          </>
+                        )}
+                      >
+                        {agentId => (
+                          <Show when={person.agentIds.includes(agentId())}>
+                            <span aria-hidden="true">Shared</span>
+                            <span class={srOnly}>Has this chat</span>
+                          </Show>
+                        )}
+                      </Show>
                     </span>
                     <ConfirmButton
                       class={`small outline ${styles.removeButton}`}
@@ -317,7 +385,7 @@ export const PeopleSharing: Component = () => {
             </For>
           </ul>
         </section>
-        <section class={styles.pane}>
+        <section ref={chatPane} class={styles.pane}>
           <h4 class={styles.paneTitle}>
             <ClippedText
               text={selected()
@@ -350,8 +418,8 @@ export const PeopleSharing: Component = () => {
             <For each={shownChats()}>
               {(chat, index) => (
                 <>
-                  <Show when={shownChats()[index() - 1]?.workspaceId !== chat.workspaceId}>
-                    <li class={styles.workspaceRow}><ClippedText text={chat.workspaceTitle} /></li>
+                  <Show when={headingAt(index())}>
+                    {heading => <li class={styles.workspaceRow}><ClippedText text={heading()} /></li>}
                   </Show>
                   <li class={styles.chatItem}>
                     <label class={styles.chatRow}>

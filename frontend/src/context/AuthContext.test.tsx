@@ -1580,6 +1580,18 @@ describe('AuthContext passkey sign-in', () => {
   })
 })
 
+describe('AuthContext password errors', () => {
+  it.each([
+    { code: Code.Unauthenticated, raw: 'invalid credentials', shown: 'Wrong username or password.' },
+    { code: Code.ResourceExhausted, raw: 'Too many attempts. Wait a minute.', shown: 'Too many attempts. Wait a minute.' },
+  ])('shows "$shown" with no error code', async ({ code, raw, shown }) => {
+    const auth = await bootSignedOut()
+    mockLogin.mockRejectedValueOnce(new ConnectError(raw, code))
+    await expect(auth().login('alice', 'pw')).rejects.toThrow(raw)
+    expect(auth().error()).toBe(shown)
+  })
+})
+
 describe('AuthContext sign-in recovery', () => {
   beforeEach(() => {
     vi.clearAllMocks()

@@ -9,6 +9,7 @@ import { moreHorizontalTrigger } from '~/components/common/moreHorizontalTrigger
 import { Tooltip } from '~/components/common/Tooltip'
 import { keepFocusOnPress } from '~/lib/focusRetention'
 import { dangerMenuItem } from '~/styles/shared.css'
+import * as styles from '../ControlRequestBanner.css'
 import { actionButtonClass, ControlActionRow } from './ControlActionRow'
 import { ControlAllowChoicePillGroup, ControlPermissionPillGroup } from './ControlPillGroups'
 import { invokeControlAction } from './controlResponseError'
@@ -49,7 +50,7 @@ export const ControlDecisionFooter: Component<{
   onSendFeedback: () => void
   /**
    * Omit the refusal only when the provider offers no refusal decision.
-   * Editor content replaces this action with Send Feedback, which needs no provider decision.
+   * With editor content, it sends that text as the reason, which needs no provider decision.
    */
   negativeAction?: ControlDecisionAction
   /** The approval. Omit it when the provider offered no way to approve. */
@@ -68,7 +69,9 @@ export const ControlDecisionFooter: Component<{
 }> = (props) => {
   const switches = () => props.switches?.() ?? []
   const additionalActions = () => props.additionalActions?.() ?? []
-  // Options precede decisions. The shared action row controls their wrapping.
+  const refuseWithMessage = () => `${/^\w+/.exec(props.negativeAction?.label ?? '')?.[0] ?? 'Deny'} with Message`
+  // Options precede decisions, and they stay as long as the approval that they change. The shared
+  // action row controls their wrapping.
   const leadingOptions = () => switches().length > 0 || !!props.allowChoicePill?.() || !!props.permissionPill?.()
 
   return (
@@ -76,7 +79,7 @@ export const ControlDecisionFooter: Component<{
       leading={(
         <>
           {props.leading}
-          <Show when={!props.hasEditorContent && leadingOptions()}>
+          <Show when={leadingOptions() && (!props.hasEditorContent || props.positiveAction)}>
             <Index each={switches()}>
               {item => (
                 <CompactSwitch
@@ -158,23 +161,26 @@ export const ControlDecisionFooter: Component<{
                 : props.negativeAction?.onSelect())}
               data-testid={props.negativeAction?.testId ?? 'control-deny-btn'}
             >
-              {props.hasEditorContent ? 'Send Feedback' : props.negativeAction?.label}
+              {/* As wide as the longer label from the start, so typing moves no button. */}
+              <span class={styles.refusalLabel} data-longest-label={refuseWithMessage()}>
+                {props.hasEditorContent
+                  ? refuseWithMessage()
+                  : props.negativeAction?.label}
+              </span>
             </button>
           </Show>
-          <Show when={!props.hasEditorContent}>
-            <Show when={props.positiveAction}>
-              {action => (
-                <button
-                  type="button"
-                  class={actionButtonClass()}
-                  disabled={action().disabled}
-                  onClick={() => invokeControlAction(action().onSelect)}
-                  data-testid={action().testId}
-                >
-                  {action().label}
-                </button>
-              )}
-            </Show>
+          <Show when={props.positiveAction}>
+            {action => (
+              <button
+                type="button"
+                class={actionButtonClass()}
+                disabled={action().disabled}
+                onClick={() => invokeControlAction(action().onSelect)}
+                data-testid={action().testId}
+              >
+                {action().label}
+              </button>
+            )}
           </Show>
         </>
       )}

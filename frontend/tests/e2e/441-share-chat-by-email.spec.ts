@@ -68,7 +68,7 @@ test.describe('Sharing a chat by email', () => {
       await loginViaToken(guest, guestToken)
       await guest.goto('/')
       const rows = guest.getByTestId('shared-chat-row')
-      await expect(guest.getByText('No chats are shared with you yet.')).toBeVisible()
+      await expect(guest.getByText(`Nothing is shared with ${GUEST_EMAIL} yet. New chats appear here by themselves.`)).toBeVisible()
       await expect(rows).toHaveCount(0)
       // A reload loses this mark, so it proves at the end that every change arrived live.
       await guest.evaluate(() => {
@@ -86,7 +86,9 @@ test.describe('Sharing a chat by email', () => {
       // The guest reads what came before, and the agent answers the guest.
       await expectAssistantAnswer(guest, { answer: /Written before the share/ })
       await waitForAgentStarted(guest)
-      const guestTurn = sayExactly('Hello to the guest')
+      await expect(guest.getByTestId('composer-status-bar')).toHaveCount(0)
+      // Enter alone sends for a guest.
+      const guestTurn = { ...sayExactly('Hello to the guest'), sendKey: 'Enter' }
       await sendScriptedTurn(guest, modelScript, guestTurn)
       await expectUserMessage(guest, guestTurn.prompt)
 
@@ -99,7 +101,7 @@ test.describe('Sharing a chat by email', () => {
 
       await access.uncheck()
       await expect(rows).toHaveCount(0)
-      await expect(guest.getByText('No chats are shared with you yet.')).toBeVisible()
+      await expect(guest.getByText(`Nothing is shared with ${GUEST_EMAIL} yet. New chats appear here by themselves.`)).toBeVisible()
       await expect(composerEditor(guest)).toHaveCount(0)
       await expect(guest.getByText('Written before the share').filter({ visible: true })).toHaveCount(0)
 
@@ -113,6 +115,7 @@ test.describe('Sharing a chat by email', () => {
       await remove.click()
       await expect(status).toContainText(`${GUEST_EMAIL} no longer has access.`)
       await expect(guest).toHaveURL(/\/login/)
+      await expect(guest.getByText('You were signed out. If you cannot sign in again, ask the person who invited you.')).toBeVisible()
       await expect(rows).toHaveCount(0)
       const ended = await hubRequest(hubUrl, 'AuthService/GetCurrentUser', {}, { cookie: guestToken })
       expect(ended.status, 'the session of a removed person ends').toBe(401)

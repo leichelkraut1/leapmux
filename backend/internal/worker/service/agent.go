@@ -42,6 +42,9 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// providerScanTimeout is the least time that one scan for installed agents gets.
+const providerScanTimeout = 45 * time.Second
+
 // agentShell returns the resolved default shell path for agent options.
 func (svc *Service) agentShell() string {
 	return terminal.ResolveDefaultShell()
@@ -1443,10 +1446,9 @@ func registerAgentHandlers(d ownerOnlyRegistrar, svc *Service) {
 	// reach it. The worker owner's own agents (via the local-IPC remote CLI,
 	// which dispatches with the owner's user id) still pass this gate.
 	registerOwnerGuarded(d, leapmuxv1connect.WorkerAgentServiceListAvailableProvidersProcedure, dispatchPlain, func(ctx context.Context, caller channel.Caller, _ *leapmuxv1.ListAvailableProvidersRequest, sender channel.ResponseWriter) {
-		// Discovery runs within one request deadline. Use the
-		// API timeout rather than startup timeout: probing binary presence
-		// should never take as long as the MCP-heavy agent handshake.
-		ctx, cancel := context.WithTimeout(ctx, svc.agentAPITimeout())
+		// Discovery runs within one request deadline. The API timeout is too
+		// short for it: a scan through Git Bash on Windows can take 20 seconds.
+		ctx, cancel := context.WithTimeout(ctx, max(svc.agentAPITimeout(), providerScanTimeout))
 		defer cancel()
 		registry := svc.Agents.Registry()
 		providers, complete := registry.ListAvailable(ctx, svc.agentShell(), svc.agentLoginShell())

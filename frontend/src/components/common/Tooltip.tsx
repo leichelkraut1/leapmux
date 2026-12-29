@@ -704,6 +704,9 @@ export function Tooltip(props: TooltipProps) {
     const rect = target?.getBoundingClientRect()
     if (!target || !rect)
       return
+    // The open menu of the target is next to it, and the tooltip would cover it.
+    if (target.getAttribute('aria-expanded') === 'true')
+      return
 
     if (props.showWhen === 'clipped' && !isTargetClipped(target))
       return
@@ -826,7 +829,8 @@ export function Tooltip(props: TooltipProps) {
       show()
     }
     const showOnFocus = () => {
-      if (suppressFocusTooltip)
+      // Focus that comes back after a tap, for example from the file picker, asks for no help.
+      if (suppressFocusTooltip || !target.matches(':focus-visible, :has(:focus-visible)'))
         return
       showUnlessMenuOwnsPress()
     }

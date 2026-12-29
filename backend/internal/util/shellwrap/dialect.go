@@ -1,6 +1,7 @@
 package shellwrap
 
 import (
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -36,6 +37,23 @@ func (baseDialect) pinSource(base string, used map[string]bool) string {
 type posixDialect struct {
 	baseDialect
 	shell string
+}
+
+// windowsProbeScriptLimit is the longest probe script that a POSIX shell gets as
+// a command-line argument on Windows. Git Bash cuts an argument of more than
+// about 8,000 characters and then reports an unexpected end of file.
+const windowsProbeScriptLimit = 7000
+
+func (posixDialect) prepareProbeScript(script string) (string, func(), error) {
+	if runtime.GOOS != "windows" || len(script) <= windowsProbeScriptLimit {
+		return script, nil, nil
+	}
+	scriptFiles := &PreparedLaunch{}
+	wrapped, err := scriptFiles.writePosixProbe(script)
+	if err != nil {
+		return "", nil, err
+	}
+	return wrapped, func() { _ = scriptFiles.Close() }, nil
 }
 
 type pwshDialect struct{ baseDialect }

@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { fireEvent } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SHOW_DELAY_MS } from '~/components/common/Tooltip'
 import { ChannelError, channelNotOpenError } from '~/lib/channelError'
@@ -183,7 +182,7 @@ describe('showInfoToast', () => {
       expect(document.querySelector('[role="tooltip"]')).toBeNull()
 
       // Keyboard focus on the button also reveals the tooltip when clipped.
-      fireEvent.focusIn(button)
+      button.focus()
       vi.advanceTimersByTime(SHOW_DELAY_MS)
       const focusTip = document.querySelector<HTMLElement>('[role="tooltip"]')
       expect(focusTip?.textContent).toBe(label)

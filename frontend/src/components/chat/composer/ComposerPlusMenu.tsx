@@ -65,6 +65,8 @@ export interface ComposerPlusMenuProps {
    * feedback with it.
    */
   settingsLoading?: boolean
+  /** Leave out the two toggles that mean nothing to a guest: the status bar, and Send and Steer. */
+  guest?: boolean | undefined
   /** Resolved Enter-key mode. */
   enterKeyMode: () => EnterKeyMode
   /** Toggle Enter-key mode. */
@@ -495,19 +497,21 @@ export function ComposerPlusMenu(props: ComposerPlusMenuProps): JSX.Element {
         onSelect={() => props.onToggleEnterMode()}
       />
 
-      <DropdownMenuCheckableItem
-        kind="checkbox"
-        label="Send and Steer"
-        checked={props.steerOnSend()}
-        onSelect={() => props.onToggleSteerOnSend()}
-      />
+      <Show when={!props.guest}>
+        <DropdownMenuCheckableItem
+          kind="checkbox"
+          label="Send and Steer"
+          checked={props.steerOnSend()}
+          onSelect={() => props.onToggleSteerOnSend()}
+        />
 
-      <DropdownMenuCheckableItem
-        kind="checkbox"
-        label="Show Status Bar"
-        checked={props.showStatusBar()}
-        onSelect={() => props.onToggleStatusBar()}
-      />
+        <DropdownMenuCheckableItem
+          kind="checkbox"
+          label="Show Status Bar"
+          checked={props.showStatusBar()}
+          onSelect={() => props.onToggleStatusBar()}
+        />
+      </Show>
     </DropdownMenu>
   )
 }

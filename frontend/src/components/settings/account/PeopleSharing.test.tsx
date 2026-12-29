@@ -13,6 +13,7 @@ const client = vi.hoisted(() => ({
   setChatAccess: vi.fn(),
 }))
 vi.mock('~/api/clients', () => ({ sharingClient: client }))
+vi.mock('~/context/AuthContext', () => ({ useAuth: () => ({ user: () => ({ id: 'u-owner', username: 'owner', displayName: 'Rosa' }) }) }))
 
 const owner = {
   userId: 'u-owner',
@@ -145,6 +146,7 @@ describe('PeopleSharing', () => {
       ...bob,
       userId: 'u-carol',
       email: 'carol@example.com',
+      hasSignedIn: false,
     } })
     await renderPage()
 
@@ -159,6 +161,7 @@ describe('PeopleSharing', () => {
     expect(client.addPerson).toHaveBeenCalledExactlyOnceWith({ email: 'carol@example.com' })
     expect(emails()).toEqual(['you@example.com', 'alice@example.com', 'bob@example.com', 'carol@example.com'])
     expect(field).toHaveValue('')
+    expect(status().textContent).toBe(`carol@example.com can sign in now. LeapMux sends no email, so give them this address: ${location.origin}`)
   })
 
   it('keeps the address after a refusal, and does not duplicate a known person', async () => {
@@ -175,6 +178,25 @@ describe('PeopleSharing', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     await screen.findByText('Chats for bob@example.com')
     expect(emails()).toEqual(['you@example.com', 'alice@example.com', 'bob@example.com'])
+    expect(status().textContent).toBe('bob@example.com already has access.')
+  })
+
+  it('says that an address is not valid', async () => {
+    client.addPerson.mockRejectedValue(new ConnectError('must be an email', Code.InvalidArgument))
+    await renderPage()
+    fireEvent.input(screen.getByRole('textbox', { name: 'Email address' }), { target: { value: 'bob@' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    await vi.waitFor(() => expect(status().textContent).toBe('This is not a valid email address.'))
+  })
+
+  it.each([
+    { label: 'fetch failed', error: ConnectError.from(new TypeError('Failed to fetch')) },
+    { label: 'the Hub is away', error: new ConnectError('upstream', Code.Unavailable) },
+  ])('names the connection when a change did not reach the Hub ($label)', async ({ error }) => {
+    client.setChatAccess.mockRejectedValue(error)
+    await renderPage()
+    fireEvent.click(box(/PLC review/))
+    await vi.waitFor(() => expect(status().textContent).toBe('Failed to save the change. Check the connection.'))
   })
 
   // The rows beneath a removed person carry Remove buttons. A list that closed
@@ -233,6 +255,12 @@ describe('PeopleSharing', () => {
     expect(screen.getByRole('button', { name: 'Remove No email (abcdefgh)' })).toBeInTheDocument()
   })
 
+  it('names your own account when it has no email', async () => {
+    client.listPeople.mockResolvedValue({ people: [{ ...owner, email: '' }, alice] })
+    await renderPage()
+    expect(screen.getAllByTestId('person-row')[0]).toHaveTextContent('Rosa (You)')
+  })
+
   it('shows placeholders while the lists load, and says when the people do not', async () => {
     clearShareableChats()
     const people = deferred<never>()
@@ -244,9 +272,32 @@ describe('PeopleSharing', () => {
 
     people.reject(new Error('the Hub is not reachable'))
     await vi.waitFor(() => expect(status()).toHaveTextContent('the Hub is not reachable'))
-    expect(screen.getByTestId('people-list')).toHaveTextContent('Reopen this page to try again.')
+    expect(screen.getByTestId('people-list')).toHaveTextContent('Try Again')
     fireEvent.input(screen.getByRole('textbox', { name: 'Email address' }), { target: { value: 'carol@example.com' } })
     expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled()
+
+    client.listPeople.mockResolvedValue({ people: [owner, alice] })
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }))
+    await screen.findByText('alice@example.com')
+    expect(status().textContent).toBe('')
+  })
+
+  it('lists the chats of the selected person first, and moves none on a tick', async () => {
+    setShareableChats([{ ...review }, { ...loginBug }, chat('other', 'Other', { workspaceId: 'ws-b', workspaceTitle: 'Workspace B' })])
+    await renderPage()
+    const lines = () => [...screen.getByTestId('chat-list').children].map(row => row.textContent)
+    const forAlice = ['Shared', 'Fix login bugLaptop', 'Workspace A', 'PLC reviewDesktop', 'Workspace B', 'OtherLaptop']
+    expect(lines()).toEqual(forAlice)
+
+    fireEvent.click(box(/Fix login bug/))
+    fireEvent.click(box(/PLC review/))
+    await settle()
+    expect(lines()).toEqual(forAlice)
+
+    fireEvent.click(screen.getByRole('button', { name: 'bob@example.com' }))
+    expect(lines()).toEqual(['Workspace A', 'PLC reviewDesktop', 'Fix login bugLaptop', 'Workspace B', 'OtherLaptop'])
+    fireEvent.click(screen.getByRole('button', { name: 'alice@example.com' }))
+    expect(lines()).toEqual(['Shared', 'PLC reviewDesktop', 'Workspace A', 'Fix login bugLaptop', 'Workspace B', 'OtherLaptop'])
   })
 
   it('keeps the order of the chats while they change', async () => {
@@ -282,9 +333,9 @@ describe('PeopleSharing', () => {
     expect(names()).toEqual(['Done, Laptop', 'Login page, Laptop'])
     expect(box(/Done/)).toBe(match)
 
-    // Typing again starts a new list, in the order of the page.
+    // Typing again starts a new list: the chats of the person, and then the order of the page.
     fireEvent.input(screen.getByRole('searchbox', { name: 'Filter Chats' }), { target: { value: '' } })
-    expect(names()).toEqual(['Login page, Laptop', 'Done, Laptop', 'PLC review, Desktop'])
+    expect(names()).toEqual(['Done, Laptop', 'Login page, Laptop', 'PLC review, Desktop'])
   })
 
   it('keeps the headings when a chat moves to another workspace', async () => {
@@ -320,5 +371,16 @@ describe('PeopleSharing', () => {
 
     fireEvent.input(filter, { target: { value: '' } })
     expect(screen.getAllByRole('checkbox')).toHaveLength(2)
+  })
+
+  it('shows who has the chat that "Share…" opened, until the filter changes', async () => {
+    requestShareTarget('login-bug')
+    await renderPage()
+    expect(rowOf('alice@example.com')).toHaveTextContent('Has this chat')
+    expect(rowOf('bob@example.com')).not.toHaveTextContent('Has this chat')
+    expect(screen.getByTestId('people-list')).not.toHaveTextContent('Shared chats:')
+
+    fireEvent.input(screen.getByRole('searchbox', { name: 'Filter Chats' }), { target: { value: '' } })
+    expect(rowOf('bob@example.com')).toHaveTextContent('Shared chats: 0')
   })
 })

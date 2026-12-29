@@ -1,6 +1,7 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { test } from '@playwright/test'
 import { finishCleanup, withCleanup } from './cleanup'
+import { waitOutNewRequests } from './requestGuard'
 import { attachToastLog, installToastRecorder } from './toast'
 
 /**
@@ -47,6 +48,7 @@ export async function withExtraClients<N extends ExtraClientCount, R>(
       const page = await context.newPage()
       pages.push(page)
       await installToastRecorder(page)
+      await waitOutNewRequests(page)
     }
     return use(pages as ExtraClientPages<N>)
   }, () => finishCleanup(contexts.map(async (context, index) => {

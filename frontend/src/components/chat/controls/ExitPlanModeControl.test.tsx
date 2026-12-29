@@ -74,7 +74,7 @@ describe('ExitPlanModeActions', () => {
     expect(screen.getByTestId('plan-clear-context-checkbox')).toHaveTextContent('Clear Context (50%)')
   })
 
-  it('shows only Send feedback when editor has content', () => {
+  it('names the refusal after the typed text, and keeps the approval and its options', () => {
     render(() => (
       <ExitPlanModeActions
         request={makeRequest()}
@@ -92,10 +92,10 @@ describe('ExitPlanModeActions', () => {
     ))
 
     expect(screen.getByTestId('plan-reject-btn')).toBeInTheDocument()
-    expect(screen.getByTestId('plan-reject-btn')).toHaveTextContent('Send Feedback')
-    expect(screen.queryByTestId('plan-approve-btn')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('plan-clear-context-checkbox')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('control-permissions-pill-group')).not.toBeInTheDocument()
+    expect(screen.getByTestId('plan-reject-btn')).toHaveTextContent('Reject with Message')
+    expect(screen.getByTestId('plan-approve-btn')).toBeInTheDocument()
+    expect(screen.getByTestId('plan-clear-context-checkbox')).toBeInTheDocument()
+    expect(screen.getByTestId('control-permissions-pill-group')).toBeInTheDocument()
   })
 
   it('sends clearContext when Clear Context is checked', () => {

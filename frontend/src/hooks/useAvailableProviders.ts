@@ -84,7 +84,7 @@ export function createAvailableProvidersStore() {
 
     let discovered: AvailableAgentProvider[]
     try {
-      const response = await workerAgent.listAvailableProviders(workerId, {}, { signal: request.signal })
+      const response = await workerAgent.listAvailableProviders(workerId, {}, { signal: request.signal, waitWhileConnected: true })
       discovered = response.providers
     }
     catch (error) {

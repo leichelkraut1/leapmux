@@ -42,15 +42,15 @@ curl -sI https://hub.example.com/
 
 ### Get the commands
 
-In LeapMux, click **+** in the **Workers** section of the left sidebar. **Register Worker** opens. Type a **Worker name**, for example `gpu-box`. For Windows, choose **PowerShell**.
+In LeapMux, click **+** in the **Workers** section of the left sidebar. **Register Worker** opens. Type a **Worker name**, for example `gpu-box`. Choose **Mac / Linux** or **Windows** for the new machine.
 
-{{< screenshot src="register-worker-dialog" alt="The Register Worker dialog with a field for the Worker name, a choice between POSIX and PowerShell, a command to register the machine, a field for the code that this command prints, and a command to start the Worker" caption="The dialog shows the three steps for the new machine." >}}
+{{< screenshot src="register-worker-dialog" alt="The Register Worker dialog with a field for the Worker name, a choice between Mac / Linux and Windows, a command to register the machine, a field for the code that this command prints, and a command to start the Worker" caption="The dialog shows the three steps for the new machine." >}}
 
 The first command contains no secret, so you can send it to the machine in any way.
 
 ### Run the command on the machine
 
-Copy the first command, and run it on the new machine. For PowerShell, the command is longer. For the other shells, it looks like this:
+Copy the first command, and run it on the new machine. For Windows, the command is longer. For Mac and Linux, it looks like this:
 
 ```bash
 leapmux daemon worker register --hub 'https://hub.example.com' --name 'gpu-box'

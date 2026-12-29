@@ -194,6 +194,8 @@ export interface PreferencesState {
   setRevealAfterDownload: (value: boolean) => void
   /** Resolved enter key mode. */
   enterKeyMode: () => EnterKeyMode
+  /** Whether this browser holds a choice of the user for `enterKeyMode`. */
+  enterKeyModeChosen: () => boolean
   setEnterKeyMode: (value: EnterKeyMode | null) => void
   /**
    * Resolved preference for showing the composer status bar
@@ -771,15 +773,17 @@ export const PreferencesProvider: ParentComponent = (props) => {
   // value set it was written against. An unrecognised mode reaches the
   // composer, whose menu compares against 'cmd-enter-sends' and renders
   // neither entry as checked, so the first click appears to do nothing.
-  const [enterKeyMode, setEnterKeyModeSignal] = createSignal<EnterKeyMode>('cmd-enter-sends')
+  const [storedEnterKeyMode, setEnterKeyModeSignal] = createSignal<EnterKeyMode>()
   deviceTier.push({
     storageName: KEY_BROWSER_PREFS,
     seed: prefs => setEnterKeyModeSignal(
-      oneOf<EnterKeyMode>('enter-sends', 'cmd-enter-sends')(prefs?.enterKeyMode) ?? 'cmd-enter-sends',
+      oneOf<EnterKeyMode>('enter-sends', 'cmd-enter-sends')(prefs?.enterKeyMode),
     ),
   })
+  const enterKeyMode = () => storedEnterKeyMode() ?? 'cmd-enter-sends'
+  const enterKeyModeChosen = () => storedEnterKeyMode() !== undefined
   const setEnterKeyMode = (value: EnterKeyMode | null) => {
-    setEnterKeyModeSignal(value ?? 'cmd-enter-sends')
+    setEnterKeyModeSignal(value ?? undefined)
     updateBrowserPref('enterKeyMode', value ?? undefined)
   }
 
@@ -1625,6 +1629,7 @@ export const PreferencesProvider: ParentComponent = (props) => {
       revealAfterDownload,
       setRevealAfterDownload,
       enterKeyMode,
+      enterKeyModeChosen,
       setEnterKeyMode,
       terminalFontSize: dualSettings.terminalFontSize.resolved,
       terminalRenderer,

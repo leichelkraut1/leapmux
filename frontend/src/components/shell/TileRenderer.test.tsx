@@ -109,6 +109,7 @@ vi.mock('~/context/PreferencesContext', () => ({
     // toggles, the editor reads the Enter mode on every keystroke, and a send
     // reads Send and Steer, which is on by default.
     enterKeyMode: () => 'cmd-enter-sends',
+    enterKeyModeChosen: () => true,
     setEnterKeyMode: () => {},
     showComposerStatusBar: () => false,
     setShowComposerStatusBar: () => {},
@@ -4562,6 +4563,18 @@ describe('timeline, read position, and focus handlers (U12)', () => {
       seq: 9n,
       readAtMs: Date.parse(iso),
     })
+  })
+
+  it('tells a guest why the composer is closed while the PC is offline, and opens it again', () => {
+    const s = createSetup()
+    const tileId = s.layoutStore.focusedTileId()!
+    s.addAgent('a-guest', tileId, 'Shared chat', 'worker-1')
+    const workerOnline = createWorkerOnlineStore()
+    workerOnline.setOnline('worker-1', false)
+    renderRenderer(s, tileId, { guest: true, withComposer: true, workerOnline })
+    expect(editorPanelState.props!.disabledReason).toBe('The owner\'s PC is offline.')
+    workerOnline.setOnline('worker-1', true)
+    expect(editorPanelState.props!.disabledReason).toBeUndefined()
   })
 
   it('sends no request that a Worker refuses to a guest', async () => {

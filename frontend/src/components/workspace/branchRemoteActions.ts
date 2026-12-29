@@ -29,7 +29,7 @@ export async function pushBranch(ref: BranchRef): Promise<void> {
     showStickyWarnToast('Open a tab in this checkout before you push its branch.')
     return
   }
-  let dismissProgress: (() => void) | undefined
+  let dismissProgress = showInfoToast('Checking the branch…', undefined, { durationMs: 0 })
   try {
     const { branchName, gitState } = await inspectBranch(ref)
     if (!gitState?.canPush) {
@@ -46,6 +46,7 @@ export async function pushBranch(ref: BranchRef): Promise<void> {
       showStickyWarnToast('This checkout has uncommitted changes. Commit them before you push, or run git push in a terminal tab.')
       return
     }
+    dismissProgress()
     dismissProgress = showInfoToast(`Pushing ${branchName}…`, undefined, { durationMs: 0 })
     // The Worker ends a push after a time limit of its own, which is longer
     // than the deadline of an RPC. A second push must not follow a lost reply.

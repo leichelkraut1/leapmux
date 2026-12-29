@@ -326,7 +326,7 @@ export function useControlResponseHandling(
   const editorPlaceholder = createMemo(() => {
     switch (editorPurpose()) {
       case 'answer': return 'Type a custom answer…'
-      case 'feedback': return 'Type a rejection reason…'
+      case 'feedback': return 'To refuse, type a reason…'
       default: return undefined
     }
   })

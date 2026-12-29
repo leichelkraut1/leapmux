@@ -49,6 +49,11 @@ export const title = style({
   fontWeight: 'var(--font-semibold)',
 })
 
+/** A title whose match is bold, so the rest is not. */
+export const matchedTitle = style({
+  fontWeight: 'var(--font-normal)',
+})
+
 export const meta = style({
   fontSize: 'var(--text-8)',
   color: 'var(--muted-foreground)',

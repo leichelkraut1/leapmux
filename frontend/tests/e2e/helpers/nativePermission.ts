@@ -303,7 +303,7 @@ export interface NativePermissionReason {
  * Refuse an actual native permission request with a reason that the reader types, and prove that the reason reaches
  * the model by its route.
  *
- * Text in the composer turns Deny into Send feedback, which refuses the request with that text. The scenario then
+ * Text in the composer changes Deny to "Deny with Message", which refuses the request with that text. The scenario then
  * requires the reason in the model request that its route states. For `next-message` in a turn that continues, the
  * scenario also requires that the request of the refused turn holds no reason, because the queue holds the message
  * until the turn ends.
@@ -331,7 +331,7 @@ export async function exerciseNativePermissionReason(context: NativeScenarioCont
   const banner = await waitForControlBanner(context.page)
   await options.beforeDecision?.(banner)
   await enterControlFeedback(context.page, reason)
-  await expect(controlButton(context.page, 'deny')).toHaveText('Send Feedback')
+  await expect(controlButton(context.page, 'deny')).toHaveText(/ with Message$/)
   await answerControl(context.page, 'deny')
   await expect(banner).toHaveCount(0)
   await context.modelScript.waitForSteps(start + steps.length)

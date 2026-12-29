@@ -20,7 +20,7 @@ export const trigger = style([
     fontFamily: 'var(--font-sans)',
     fontSize: 'var(--text-8)',
     fontWeight: 'var(--font-medium)',
-    lineHeight: 1,
+    lineHeight: 1.3,
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     userSelect: 'none',

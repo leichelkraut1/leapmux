@@ -96,22 +96,22 @@ Choose the ID before the first start with this file. A later change adds a secon
 ## Add a person
 
 1. Open **Preferences → Administration → People & Sharing**. This page needs no **Unlock Administration…**.
-2. Enter the email address of the person's Google account, and click **Add**. The page says that the person can sign in now.
-3. Send the person the address of your Hub. LeapMux sends no invitation.
+2. Enter the email address of the person's Google account, and click **Add**. The page says that the person can sign in now, and shows the address of your Hub.
+3. Send the person this address. LeapMux sends no invitation.
 
-The person clicks **Sign In with Google**, and sees **Shared with Me** with the chats that you share. Until you share one, it says "No chats are shared with you yet."
+The person clicks **Sign In with Google**, and sees **Shared with Me** with the chats that you share. Until you share one, it says that nothing is shared with their email address yet.
 
 ## Share a chat
 
 1. Open **Preferences → Administration → People & Sharing**.
 2. Select the person under **People**.
-3. Select the checkbox of each chat. LeapMux saves each change immediately.
+3. Select the checkbox of each chat. LeapMux saves each change immediately. The chats that the person already has come first, under **Shared**.
 
-You can also start from the chat: open the menu of its tab, and choose **Share…**. The page then shows only this chat.
+You can also start from the chat: open the menu of its tab, and choose **Share…**. The page then shows only this chat, and **Shared** beside each person who has it.
 
 - **Your own chats:** You can share only chats on your own Workers, and only with a person who is not an administrator.
 - **Subagents:** A guest also sees the subagents of a shared chat.
-- **Machines that are off:** A guest can use a chat only while its Worker is connected.
+- **Machines that are off:** A guest can use a chat only while its Worker is connected. Until then, the composer is closed and says why.
 
 To stop sharing, clear the checkbox. The Hub then closes the connections of this person, and the app connects again with the chats that remain.
 
@@ -139,7 +139,7 @@ This deletes the account, together with every workspace and Worker that it owns.
 1. Open **Preferences → Administration → People & Sharing**.
 2. Click **Remove** beside the person, and click it again to confirm.
 
-The Hub ends the sessions of this person and closes the connections. Messages that already wait in the queue of an agent stay there, so check the queue. If you add the person again, no chat is shared.
+The Hub ends the sessions of this person and closes the connections. The sign-in page then says that the person was signed out. Messages that already wait in the queue of an agent stay there, so check the queue. If you add the person again, no chat is shared.
 
 If you do not trust the person any more, also do this for each machine that ran a shared chat:
 

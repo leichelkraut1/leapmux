@@ -2,9 +2,11 @@ import type { DirectoryRevealRequest } from './directoryReveal'
 import type { DirectoryTreeHandle } from './DirectoryTree'
 import type { SyncLocalKey } from '~/lib/browserStorage'
 import type { FileSortOrder } from '~/lib/fileSort'
+import { create } from '@bufbuild/protobuf'
 import { fireEvent, render, waitFor } from '@solidjs/testing-library'
 import { batch, createSignal, untrack } from 'solid-js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { GitFileStatusCode, GitFileStatusEntrySchema } from '~/generated/proto/leapmux/v1/common_pb'
 import {
   deliverStorageChangeForTests,
   localStorageGet,
@@ -19,6 +21,7 @@ import {
   storageAccountId,
   storedKeyFor,
 } from '~/lib/browserStorage'
+import { repoKey } from '~/stores/repoGit'
 import { createRepoGitStore } from '~/stores/repoGit.store'
 import { deferred } from '~/test-support/async'
 import { createManualFrames } from '~/test-support/manualFrames'
@@ -870,6 +873,42 @@ describe('DirectoryTree filtering', () => {
     // Rejected by isVisible, though not hidden.
     expect(names).not.toContain('visible.ts')
     expect(names).toContain('other.ts')
+  })
+
+  // Git names a new file before the open folder is listed again.
+  it('lists an open folder again, once for each Git status, when it hides every change', async () => {
+    const store = createRepoGitStore()
+    const key = repoKey('w1', root)
+    store.upsert(key, { workerId: 'w1', toplevel: root, repoRoot: root, files: [create(GitFileStatusEntrySchema, { path: 'src/new.ts', unstagedStatus: GitFileStatusCode.UNTRACKED })] })
+    store.setFocusedKey(key)
+    let srcEntries = [entry(`${root}/src`, 'old.ts')]
+    listDirectory.mockImplementation(async (_worker: string, request: { path: string }) => oneListing(request.path === root
+      ? [entry(root, 'src', { isDir: true })]
+      : srcEntries))
+    const listsOfSrc = () => listDirectory.mock.calls.filter(call => call[1].path === `${root}/src`).length
+    const [isVisible, setIsVisible] = createSignal<(path: string) => boolean>(() => true)
+    render(() => (
+      <DirectoryTree workerId="w1" gitStatusStore={store} showFiles rootPath={root} selectedPath="" onSelect={() => {}} isVisible={isVisible()} />
+    ))
+    await waitFor(() => expect(rowFor('src')).toBeTruthy())
+    fireEvent.click(rowFor('src')!)
+    await waitFor(() => expect(rowFor('old.ts')).toBeTruthy())
+    expect(listsOfSrc()).toBe(1)
+
+    // The status arrives, and the listing still lacks the file.
+    const changed = (path: string) => path.endsWith('/src') || path.endsWith('new.ts')
+    setIsVisible(() => changed)
+    await waitFor(() => expect(listsOfSrc()).toBe(2))
+    await settle()
+    expect(listsOfSrc()).toBe(2)
+    expect(document.body).toHaveTextContent('No files to show')
+    expect(document.body).not.toHaveTextContent('Empty')
+
+    // The next status finds it.
+    srcEntries = [...srcEntries, entry(`${root}/src`, 'new.ts')]
+    setIsVisible(() => (path: string) => changed(path))
+    await waitFor(() => expect(rowFor('new.ts')).toBeTruthy())
+    expect(listsOfSrc()).toBe(3)
   })
 
   it('renders nothing when isVisible rejects every entry', async () => {

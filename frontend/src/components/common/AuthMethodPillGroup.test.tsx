@@ -40,18 +40,18 @@ describe('auth method pill group (AuthMethodPillGroup)', () => {
     expect(document.getElementById(descriptionId!)?.textContent).toMatch(expected)
   })
 
-  it('drops passkey when the hub does not serve this origin', () => {
+  it('shows nothing when the hub does not serve this origin', () => {
     setSystemInfoMock({ passkeyBlocker: 'origin-not-allowed' })
     renderGroup()
-    expect(screen.getAllByRole('radio').map(radio => radio.textContent)).toEqual(['Password'])
+    expect(screen.queryByRole('radio')).toBeNull()
   })
 
   // Remote-Hub mode: the ceremony runs in the system browser, so the pill
-  // would offer an action this app cannot perform. It drops the pill exactly
-  // as for an origin the hub refuses.
-  it('drops passkey when the ceremonies run in the browser', () => {
+  // would offer an action this app cannot perform. One method is no choice, so
+  // the group goes too.
+  it('shows nothing when the ceremonies run in the browser', () => {
     setSystemInfoMock({ passkeyBlocker: 'needs-browser' })
     renderGroup()
-    expect(screen.getAllByRole('radio').map(radio => radio.textContent)).toEqual(['Password'])
+    expect(screen.queryByRole('radio')).toBeNull()
   })
 })

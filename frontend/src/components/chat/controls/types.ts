@@ -306,6 +306,8 @@ export interface BannerContentProps extends Omit<ContentProps, 'request'>, Banne
    * clicks Copy Raw JSON.
    */
   workerId?: string
+  /** The reader is a guest, whose agent works on the PC of somebody else. */
+  guest?: boolean | undefined
   /**
    * Stops the turn the request belongs to. Absent when this agent cannot be
    * interrupted on its own, which is how a subagent tab gets no such control.

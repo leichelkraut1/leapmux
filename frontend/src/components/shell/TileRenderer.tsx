@@ -133,6 +133,7 @@ import { createTilePanePool } from './tilePanePool'
  * never writable in the first place.
  */
 const SUBAGENT_NO_MESSAGES_HINT = 'This subagent doesn\'t accept messages.'
+const GUEST_OFFLINE_HINT = 'The owner\'s PC is offline.'
 
 /**
  * Whether `rawUrl` targets one of the Worker's reserved synthetic offline
@@ -2077,6 +2078,7 @@ export function createTileRenderer(opts: TileRendererOpts) {
                     <MarkdownLocalLinkProvider value={agentLocalLinkContext}>
                       <ChatView
                         agentId={agentId}
+                        plainVerb={opts.guest}
                         artifactWorkerId={opts.guest
                           ? undefined
                           : agent()?.workerId}
@@ -2841,7 +2843,9 @@ export function createTileRenderer(opts: TileRendererOpts) {
         ...optionalProp('branchActions', branchMenuActions()),
         ...(subagentReadOnly()
           ? { disabledReason: SUBAGENT_NO_MESSAGES_HINT }
-          : {}),
+          : opts.guest && !workerOnline.isOnline(tab?.workerId ?? '')
+            ? { disabledReason: GUEST_OFFLINE_HINT }
+            : {}),
       }
     })
     const withActive = <Args extends unknown[], Result>(

@@ -38,6 +38,37 @@ describe('tooltip', () => {
     expect(button).not.toHaveAttribute('aria-describedby')
   })
 
+  it('stays closed while the menu of its trigger is open', () => {
+    render(() => (
+      <Tooltip text="Tooltip text">
+        <button type="button" aria-expanded="true">Trigger</button>
+      </Tooltip>
+    ))
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'Trigger' }))
+    vi.advanceTimersByTime(700)
+    expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull()
+  })
+
+  it('opens on focus only when the browser shows the focus', () => {
+    render(() => (
+      <Tooltip text="Tooltip text">
+        <button type="button">Trigger</button>
+      </Tooltip>
+    ))
+    const button = screen.getByRole('button', { name: 'Trigger' })
+    // Focus that returns after a tap matches `:focus` alone.
+    using matches = vi.spyOn(button, 'matches').mockReturnValue(false)
+    button.focus()
+    vi.advanceTimersByTime(700)
+    expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull()
+
+    button.blur()
+    matches.mockRestore()
+    button.focus()
+    vi.advanceTimersByTime(700)
+    expect(screen.getByRole('tooltip', { hidden: true })).toBeInTheDocument()
+  })
+
   it('builds rich content only after the tooltip opens', () => {
     const contentFactory = vi.fn(() => <strong>Rich details</strong>)
     render(() => (

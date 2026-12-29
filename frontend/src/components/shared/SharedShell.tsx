@@ -51,6 +51,7 @@ import { fatalCloseMessage } from '~/lib/fatalCloseMessage'
 import { createImperativeRef } from '~/lib/imperativeRef'
 import { createLayoutProjectionMemo } from '~/lib/layout'
 import { createRafResizeObserver } from '~/lib/resizeObserver'
+import { markSharedAccessEnded } from '~/lib/sharedAccessEnded'
 import { isAutoAuthenticated } from '~/lib/systemInfo'
 import { interceptUntrustedLinkClicks } from '~/lib/untrustedLinkClicks'
 import { createAgentActivityStore } from '~/stores/agentActivity.store'
@@ -103,7 +104,8 @@ export const SharedShell: Component = () => {
   const auth = useAuth()
   const preferences = usePreferences()
   const navigate = useNavigate()
-  const logOut = useLogOut()
+  // A guest has no Preferences, no Workers and no tabs, so the question of Log Out means nothing here.
+  const logOut = useLogOut({ dataAtLogOut: 'keep' })
   const isMobileLayout = useIsMobileLayout()
   const { chats, empty, loaded, failed, refresh } = useSharedChats()
 
@@ -428,7 +430,8 @@ export const SharedShell: Component = () => {
   }))
 
   const chatTitle = (agentId: string) => {
-    const title = view.getAgentTab(agentId)?.title
+    const tab = view.getAgentTab(agentId)
+    const title = tab?.title || tab?.cachedTitle
     if (title)
       return title
     return chats().find(chat => chat.agentId === agentId)?.workerOnline
@@ -441,10 +444,22 @@ export const SharedShell: Component = () => {
       selection.setActive(tab)
     setOpenedId(agentId)
   }
+  let loggingOut = false
   const handleLogOut = async () => {
-    if (await logOut.run() && !auth.user())
-      navigate('/login', { replace: true })
+    loggingOut = true
+    try {
+      if (await logOut.run() && !auth.user())
+        navigate('/login', { replace: true })
+    }
+    finally {
+      loggingOut = false
+    }
   }
+  // The session can also end because the owner removed this person. The sign-in page then says so.
+  onCleanup(() => {
+    if (!auth.user() && !loggingOut)
+      markSharedAccessEnded()
+  })
 
   const [chatHeight, setChatHeight] = createSignal(0)
   const measureChat = (el: HTMLElement) => {
@@ -498,6 +513,9 @@ export const SharedShell: Component = () => {
                 <AppAboutMenuItem />
                 <Show when={!isAutoAuthenticated()}>
                   <hr />
+                  <Show when={auth.user()?.email}>
+                    {email => <ClippedText class={styles.accountEmail} testId="shared-account-email" text={email()} />}
+                  </Show>
                   <button type="button" role="menuitem" class={dangerMenuItem} onClick={() => void handleLogOut()}>
                     {logOut.asks()
                       ? 'Log Out…'
@@ -541,7 +559,7 @@ export const SharedShell: Component = () => {
                 <Show when={chats().length === 0}>
                   <p class={styles.note} role="status">
                     {loaded()
-                      ? 'No chats are shared with you yet.'
+                      ? `Nothing is shared with ${auth.user()?.email || 'you'} yet. New chats appear here by themselves.`
                       : failed()
                         ? 'Cannot load the shared chats. Trying again…'
                         : 'Loading the shared chats…'}

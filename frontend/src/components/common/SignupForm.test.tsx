@@ -154,7 +154,8 @@ describe('signup form passkey path', () => {
     setSystemInfoMock({ passkeyBlocker: 'origin-not-allowed' })
     renderForm()
     expect(screen.queryByRole('radio', { name: 'Passkey' })).not.toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'Password' })).toBeInTheDocument()
+    // One method needs no choice.
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
     expect(screen.getByLabelText('New password')).toBeInTheDocument()
   })
 

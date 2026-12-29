@@ -34,13 +34,16 @@ export const field = style({
   marginBlockStart: 0,
 })
 
-/** Two lines: the longest refusal of the Hub fits. */
+/** Two lines, and three in one column: the longest refusal of the Hub fits, and the address for a new person. */
 export const status = style({
-  height: '3em',
-  overflowY: 'auto',
-  overflowWrap: 'anywhere',
-  fontSize: 'var(--text-7)',
-  lineHeight: 1.5,
+  'height': '3em',
+  'overflowY': 'auto',
+  'overflowWrap': 'anywhere',
+  'fontSize': 'var(--text-7)',
+  'lineHeight': 1.5,
+  '@container': {
+    [narrow]: { height: '4.5em' },
+  },
 })
 
 export const panes = style({
@@ -76,7 +79,7 @@ export const paneHint = style({
   'fontSize': 'var(--text-8)',
   'color': 'var(--muted-foreground)',
   '@container': {
-    [narrow]: { height: 'auto' },
+    [narrow]: { display: 'none' },
   },
 })
 
@@ -97,6 +100,17 @@ export const list = style({
   borderRadius: 'var(--radius-medium)',
 })
 
+/** Short in one column, so the chats below it are in reach of a tap on a person. */
+export const peopleList = style([list, {
+  '@container': {
+    [narrow]: { height: '11rem' },
+  },
+}])
+
+export const retryButton = style({
+  justifySelf: 'start',
+})
+
 const row = style({
   display: 'grid',
   gridTemplateColumns: 'minmax(0, 1fr)',
@@ -111,7 +125,7 @@ const row = style({
 })
 
 export const personRow = style([row, {
-  'gridTemplateColumns': 'minmax(0, 1fr) 2.5rem 6rem',
+  'gridTemplateColumns': 'minmax(0, 1fr) 4rem 6rem',
   '@container': {
     [compact]: {
       gridTemplateColumns: 'minmax(0, 1fr) 6rem',
