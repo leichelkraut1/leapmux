@@ -49,6 +49,11 @@ type ProviderDiagnosis struct {
 	ProbeOK      bool
 }
 
+// diagnosticShellTimeout limits the shells of one check. Preferences checks four
+// agents at once with two shells each. On Windows that takes PowerShell 8 seconds
+// while the computer is busy, and Git Bash 20 seconds.
+const diagnosticShellTimeout = 30 * time.Second
+
 // DiagnoseProvider checks one provider's launch environment, executables,
 // installation, sign-in state, and non-interactive startup probe on this Worker.
 // It returns a Go error only for an unknown provider, a closed Manager, or a
@@ -77,13 +82,12 @@ func (m *Manager) DiagnoseProvider(
 	if shell == "" {
 		shell = terminal.ResolveDefaultShell()
 	}
-	apiTimeout := opts.EffectiveAPITimeout()
 	candidates := reg.Locator.Candidates()
 	agentName := agentlabels.DisplayName(provider)
 	envProbeVars := diagnosticEnvProbeVariables(reg)
 
 	// Step 1: Read the launch environment and look up the locator concurrently.
-	step1Ctx, step1Cancel := context.WithTimeout(ctx, apiTimeout)
+	step1Ctx, step1Cancel := context.WithTimeout(ctx, diagnosticShellTimeout)
 	var (
 		env    launch.Environment
 		lookup launch.Lookup
@@ -269,7 +273,7 @@ func (m *Manager) RedactProbeError(
 	if shell == "" {
 		shell = terminal.ResolveDefaultShell()
 	}
-	envCtx, cancel := context.WithTimeout(ctx, opts.EffectiveAPITimeout())
+	envCtx, cancel := context.WithTimeout(ctx, diagnosticShellTimeout)
 	defer cancel()
 	env := launch.ReadEnvironment(envCtx, shell, opts.LoginShell, diagnosticEnvProbeVariables(reg))
 	if !env.Result.Settled() {
