@@ -57,7 +57,7 @@ describe('searchTranscripts', () => {
     const controller = new AbortController()
     const result = searchTranscripts(['w1'], 'text', controller.signal)
     controller.abort()
-    await expect(result).rejects.toThrow()
+    await expect(result).rejects.toThrow(/abort/i)
   })
 })
 

@@ -156,12 +156,14 @@ func claudePermissionAnswer(input agent.ControlAnswerInput) (agent.ControlAnswer
 	if !agent.IsAllowOption(option) && decision.GetFeedback() != "" {
 		return agent.ControlAnswer{Content: agent.DenyResponse(input.RequestID, decision.GetFeedback())}, nil
 	}
-	behavior := contracts.ControlAnswerBehaviorAllow
-	if option.GetOptionId() == claudeOptionDeny {
-		behavior = contracts.ControlAnswerBehaviorDeny
-	}
-	return agent.ControlAnswer{Content: agent.ControlResponseEnvelope(input.RequestID, agent.ControlBehaviorResponse{
-		Behavior: behavior,
+	response := agent.ControlBehaviorResponse{
+		Behavior: contracts.ControlAnswerBehaviorAllow,
 		Choice:   option.GetOptionId(),
-	})}, nil
+	}
+	if option.GetOptionId() == claudeOptionDeny {
+		response.Behavior = contracts.ControlAnswerBehaviorDeny
+		// The CLI refuses a deny without a message, and shows its own error.
+		response.Message = agent.DenyMessage("")
+	}
+	return agent.ControlAnswer{Content: agent.ControlResponseEnvelope(input.RequestID, response)}, nil
 }

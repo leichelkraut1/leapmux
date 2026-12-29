@@ -110,10 +110,15 @@ func TestReadControlRequest_AnMCPElicitationIsAForm(t *testing.T) {
 
 func TestAnswerControlRequest_APermissionOptionRidesTheNeutralEnvelopeAsItsChoice(t *testing.T) {
 	payload := controlPayload(t, "Edit", map[string]any{"file_path": "/w/a.go"})
-	for option, behavior := range map[string]string{"once": "allow", "session": "allow", "deny": "deny"} {
+	for option, response := range map[string]string{
+		"once":    `{"behavior":"allow","choice":"once"}`,
+		"session": `{"behavior":"allow","choice":"session"}`,
+		// The CLI answers a deny without a message with an error of its own.
+		"deny": `{"behavior":"deny","message":"Rejected by user.","choice":"deny"}`,
+	} {
 		got, err := agenttest.AnswerControl(claudeProvider{}, payload, claudeTestRequestID, agenttest.PermissionDecision(option, ""))
 		require.NoError(t, err, option)
-		assert.JSONEq(t, `{"type":"control_response","response":{"subtype":"success","request_id":"req-1","response":{"behavior":"`+behavior+`","choice":"`+option+`"}}}`, string(got.Content), option)
+		assert.JSONEq(t, `{"type":"control_response","response":{"subtype":"success","request_id":"req-1","response":`+response+`}}`, string(got.Content), option)
 		assert.Nil(t, got.PlanApproval)
 		assert.Empty(t, got.FollowUp)
 	}
