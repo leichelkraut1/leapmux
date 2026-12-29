@@ -104,8 +104,21 @@ export const agentPathMono = style({
   maxWidth: '100%',
 })
 
-export const agentRefresh = style({
+export const agentActions = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 'var(--space-1)',
   marginInlineStart: 'auto',
+})
+
+// A fixed size keeps the buttons of the dialog in place for every result.
+// It goes inside the section, because the dialog sizes the section itself.
+export const updateBody = style({
+  width: '30rem',
+  maxWidth: '100%',
+  height: '9rem',
+  overflowY: 'auto',
+  overflowWrap: 'anywhere',
 })
 
 export const mono = style({

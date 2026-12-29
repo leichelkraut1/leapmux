@@ -5,6 +5,7 @@ import (
 	leapmuxv1 "github.com/leapmux/leapmux/generated/proto/leapmux/v1"
 	"github.com/leapmux/leapmux/internal/worker/agent"
 	"github.com/leapmux/leapmux/internal/worker/agent/internal/launch"
+	"github.com/leapmux/leapmux/internal/worker/agent/providers/internal/providerkit"
 )
 
 // claudeStaticOptionGroups holds Claude Code's option groups that do not depend
@@ -64,6 +65,7 @@ func Registration() agent.Registration {
 		Start:               Start,
 		ProbeCatalog:        ProbeCatalog,
 		CheckSignIn:         CheckSignIn,
+		Update:              providerkit.UpdateCLI(claudeLocator, "Claude Code", "update"),
 		CredentialVariables: []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"},
 		Locator:             claudeLocator,
 		DefaultModels:       claudeCodeAvailableModels,

@@ -18,6 +18,10 @@ const (
 	versionProbeTimeout = 10 * time.Second
 	// maxVersionOutput caps stdout read from a `--version` command.
 	maxVersionOutput = 64 << 10
+	// updateTimeout limits one update, the download included.
+	updateTimeout = 10 * time.Minute
+	// maxUpdateOutput caps the progress text of an update command.
+	maxUpdateOutput = 1 << 20
 )
 
 // ErrNoVersion reports that a `--version` command exited 0 without printing a
@@ -35,6 +39,33 @@ func InspectCLI(locator launch.Locator, label string) agent.InstallationFunc {
 			Version:    version,
 			VersionErr: err,
 		}
+	}
+}
+
+// UpdateCLI builds an UpdateFunc that runs `<program> <args>`.
+func UpdateCLI(locator launch.Locator, label string, args ...string) agent.UpdateFunc {
+	return func(ctx context.Context, opts agent.Options) error {
+		res, err := RunCLIResult(ctx, CLIRun{
+			Locator:    locator,
+			Label:      label,
+			Shell:      opts.Shell,
+			LoginShell: opts.LoginShell,
+			Args:       args,
+			WorkingDir: opts.WorkingDir,
+			Timeout:    updateTimeout,
+			MaxOutput:  maxUpdateOutput,
+		})
+		if err != nil {
+			return err
+		}
+		if res.ExitCode == 0 {
+			return nil
+		}
+		output := strings.TrimSpace(termsanitize.Text(string(res.Stderr)))
+		if output == "" {
+			output = strings.TrimSpace(termsanitize.Text(string(res.Stdout)))
+		}
+		return fmt.Errorf("exit status %d: %s", res.ExitCode, output)
 	}
 }
 

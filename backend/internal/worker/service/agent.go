@@ -1513,6 +1513,9 @@ func registerAgentHandlers(d ownerOnlyRegistrar, svc *Service) {
 
 	registerOwnerGuarded(d, leapmuxv1connect.WorkerAgentServiceDiagnoseAgentProviderProcedure, dispatchTracked, svc.handleDiagnoseAgentProvider)
 
+	// A shutdown does not wait for a download.
+	registerOwnerGuarded(d, leapmuxv1connect.WorkerAgentServiceUpdateAgentProviderProcedure, dispatchPlain, svc.handleUpdateAgentProvider)
+
 	registerOwnerGuarded(d, leapmuxv1connect.WorkerWatchServiceWatchEventsProcedure, dispatchPlain, handleWatchEvents(svc))
 }
 

@@ -437,8 +437,9 @@ function privateAgentEnvironment(server: NativeWorkerServer, options: NativeWork
 }
 
 function removeDirectories(directories: readonly string[]): void {
+  // Windows can keep the files of a process locked for a moment after its exit.
   for (const directory of directories)
-    rmSync(directory, { recursive: true, force: true })
+    rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
 }
 
 /** Whether a process exited: Node recorded its exit, and the operating system lists no process with its ID. */

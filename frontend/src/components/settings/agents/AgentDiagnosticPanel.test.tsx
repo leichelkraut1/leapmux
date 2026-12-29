@@ -123,6 +123,7 @@ describe('AgentDiagnosticPanel', () => {
         checking={false}
         onCheckWorker={() => {}}
         onCheckAgent={() => {}}
+        onUpdateAgent={() => {}}
       />
     ))
 
@@ -235,6 +236,7 @@ describe('AgentDiagnosticPanel', () => {
         checking={false}
         onCheckWorker={() => {}}
         onCheckAgent={() => {}}
+        onUpdateAgent={() => {}}
       />
     ))
 
@@ -315,6 +317,7 @@ describe('AgentDiagnosticPanel', () => {
         checking={false}
         onCheckWorker={onCheckWorker}
         onCheckAgent={onCheckAgent}
+        onUpdateAgent={() => {}}
       />
     ))
 
@@ -348,9 +351,32 @@ describe('AgentDiagnosticPanel', () => {
         checking={false}
         onCheckWorker={() => {}}
         onCheckAgent={() => {}}
+        onUpdateAgent={() => {}}
       />
     ))
 
     expect(screen.getByText('C:\\Users\\dev\\AppData\\Local\\bin;C:\\Program Files\\nodejs')).toBeTruthy()
+  })
+
+  it('offers an update only for an agent that LeapMux can update', () => {
+    const onUpdateAgent = vi.fn()
+    const ready = (provider: AgentProvider, canUpdate: boolean): [AgentProvider, AgentCheckEntry] => [provider, {
+      status: 'done',
+      diagnostic: create(AgentProviderDiagnosticSchema, { provider, readiness: AgentProviderReadiness.READY, canUpdate }),
+    }]
+    render(() => (
+      <AgentDiagnosticPanel
+        workerName="pc"
+        environment={undefined}
+        diagnostics={new Map([ready(AgentProvider.CLAUDE_CODE, true), ready(AgentProvider.CODEX, false)])}
+        checking={false}
+        onCheckWorker={() => {}}
+        onCheckAgent={() => {}}
+        onUpdateAgent={onUpdateAgent}
+      />
+    ))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    expect(onUpdateAgent).toHaveBeenCalledExactlyOnceWith(AgentProvider.CLAUDE_CODE)
   })
 })

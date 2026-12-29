@@ -92,6 +92,9 @@ service WorkerAgentService {
   rpc DiagnoseAgentProvider(DiagnoseAgentProviderRequest) returns (DiagnoseAgentProviderResponse) {
     option (leapmux.v1.access) = { scope: SCOPE_AGENT_WRITE };
   }
+  rpc UpdateAgentProvider(UpdateAgentProviderRequest) returns (UpdateAgentProviderResponse) {
+    option (leapmux.v1.access) = { scope: SCOPE_AGENT_WRITE };
+  }
   rpc ListAgentSessions(ListAgentSessionsRequest) returns (ListAgentSessionsResponse) {
     option (leapmux.v1.access) = { scope: SCOPE_AGENT_READ };
   }
@@ -1868,6 +1871,21 @@ message AgentProviderDiagnostic {
   string error = 12;
   string hint = 13;
   string checked_at = 14;              // RFC3339.
+  bool can_update = 15;                // UpdateAgentProvider can update the program.
+}
+
+// UpdateAgentProvider runs the update command of one agent on the Worker. An
+// agent process that runs already keeps its version until it restarts.
+message UpdateAgentProviderRequest {
+  AgentProvider provider = 1;
+}
+
+message UpdateAgentProviderResponse {
+  // Each version is empty when the Worker could not read it.
+  string previous_version = 1;
+  string version = 2;
+  // The agents of this provider whose process runs now and can resume its session.
+  repeated string running_agent_ids = 3;
 }
 
 // ListAgentSessions offers the sessions a user can resume in one working

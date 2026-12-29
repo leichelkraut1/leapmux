@@ -130,6 +130,7 @@ This category checks whether each coding agent can start on each of your machine
 - Expand an online machine to check its installed agents, or click **Check All** to check every online machine.
 - Each agent row shows its readiness, version, shell alias or executable paths, sign-in state, relevant environment variables, available models, and a hint when something blocks it.
 - Click **Check Again** on a machine or on one agent to re-run the check, or **Copy Report** to copy a redacted report without the machine name.
+- Click **Update** on Claude Code to install its latest version on that machine. New models often need it. Open chats keep the old version until they restart, so click **Restart Open Chats** when the update ends. It keeps each conversation, and it skips the chats that are working.
 
 A check starts the program of each agent and stops it again without sending a message to a model. A check of Hermes can start its gateway, which then stays running.
 

@@ -703,6 +703,9 @@ var ownerGuardedProbes = func() []ownerGuardedProbe {
 		ownerGuardedProbe{leapmuxv1connect.WorkerAgentServiceDiagnoseAgentProviderProcedure, leapmuxv1connect.WorkerAgentServiceDiagnoseAgentProviderProcedure, func() proto.Message {
 			return &leapmuxv1.DiagnoseAgentProviderRequest{Provider: leapmuxv1.AgentProvider_AGENT_PROVIDER_CLAUDE_CODE}
 		}},
+		ownerGuardedProbe{leapmuxv1connect.WorkerAgentServiceUpdateAgentProviderProcedure, leapmuxv1connect.WorkerAgentServiceUpdateAgentProviderProcedure, func() proto.Message {
+			return &leapmuxv1.UpdateAgentProviderRequest{Provider: leapmuxv1.AgentProvider_AGENT_PROVIDER_CLAUDE_CODE}
+		}},
 		ownerGuardedProbe{leapmuxv1connect.WorkerSystemServiceGetWorkerSystemInfoProcedure, leapmuxv1connect.WorkerSystemServiceGetWorkerSystemInfoProcedure, func() proto.Message {
 			return &leapmuxv1.GetWorkerSystemInfoRequest{}
 		}},

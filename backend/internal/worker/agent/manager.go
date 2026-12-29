@@ -35,6 +35,9 @@ type Manager struct {
 	// through the one value the worker was wired with.
 	registry *Registry
 
+	// updating lets one agent program update at a time.
+	updating sync.Mutex
+
 	// agentDirs is where the agents of this worker create their private
 	// directories. PrepareAgentDirs sets it once, before anything can start an
 	// agent, and startAgentWith hands it to each start through Options.

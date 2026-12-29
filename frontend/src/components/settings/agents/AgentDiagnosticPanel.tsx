@@ -43,6 +43,7 @@ export interface AgentDiagnosticPanelProps {
   checking: boolean
   onCheckWorker: () => void
   onCheckAgent: (provider: AgentProvider) => void
+  onUpdateAgent: (provider: AgentProvider) => void
 }
 
 function HintText(props: { text: string }) {
@@ -173,6 +174,7 @@ interface AgentRowHeaderProps {
   meta?: JSX.Element
   onToggle: () => void
   onRefresh: () => void
+  onUpdate?: (() => void) | undefined
 }
 
 function AgentRowHeader(props: AgentRowHeaderProps) {
@@ -197,7 +199,10 @@ function AgentRowHeader(props: AgentRowHeaderProps) {
       </button>
       <span class="badge compact" data-variant={props.badge.variant}>{props.badge.label}</span>
       {props.meta}
-      <span class={styles.agentRefresh}>
+      <span class={styles.agentActions}>
+        <Show when={props.onUpdate}>
+          {update => <button type="button" class="outline small" onClick={() => update()()}>Update</button>}
+        </Show>
         <RefreshButton
           title="Check Again"
           iconSize="xs"
@@ -214,6 +219,7 @@ interface AgentDiagnosticRowProps {
   expanded: boolean
   onToggle: () => void
   onCheckAgent: () => void
+  onUpdateAgent: () => void
 }
 
 function AgentDiagnosticRow(props: AgentDiagnosticRowProps) {
@@ -275,6 +281,9 @@ function AgentDiagnosticRow(props: AgentDiagnosticRowProps) {
                   badge={badge()}
                   onToggle={props.onToggle}
                   onRefresh={props.onCheckAgent}
+                  onUpdate={diag().canUpdate
+                    ? props.onUpdateAgent
+                    : undefined}
                   meta={(
                     <>
                       <Show when={diag().version}>
@@ -464,6 +473,7 @@ export function AgentDiagnosticPanel(props: AgentDiagnosticPanelProps) {
                       expanded={Boolean(expandedMap()[provider])}
                       onToggle={() => toggleExpanded(provider)}
                       onCheckAgent={() => props.onCheckAgent(provider)}
+                      onUpdateAgent={() => props.onUpdateAgent(provider)}
                     />
                   )}
                 </Show>

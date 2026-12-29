@@ -28,6 +28,7 @@ import { workerInfoStore } from '~/stores/workerInfo.store'
 import { statusDotDanger, statusDotSuccess } from '~/styles/statusDot.css'
 import { AgentDiagnosticPanel } from './AgentDiagnosticPanel'
 import * as styles from './Agents.css'
+import { AgentUpdateDialog } from './AgentUpdateDialog'
 
 interface WorkerAgentRow {
   id: string
@@ -89,6 +90,7 @@ function AgentsSession(props: { scopeSignal: AbortSignal }) {
   const [listingError, setListingError] = createSignal<string | undefined>(undefined)
   const [expandedWorkerId, setExpandedWorkerId] = createSignal<string | null>(null)
   const [checkingAll, setCheckingAll] = createSignal(false)
+  const [updating, setUpdating] = createSignal<{ workerId: string, provider: AgentProvider } | null>(null)
 
   const unmountController = new AbortController()
   let listController: AbortController | null = null
@@ -613,6 +615,7 @@ function AgentsSession(props: { scopeSignal: AbortSignal }) {
                                     checking={current().checking}
                                     onCheckWorker={() => void checkWorker(workerId, true)}
                                     onCheckAgent={provider => void checkSingleAgent(workerId, provider)}
+                                    onUpdateAgent={provider => setUpdating({ workerId, provider })}
                                   />
                                 </Show>
                               </td>
@@ -627,6 +630,18 @@ function AgentsSession(props: { scopeSignal: AbortSignal }) {
             </tbody>
           </table>
         </div>
+      </Show>
+
+      <Show when={updating()} keyed>
+        {target => (
+          <AgentUpdateDialog
+            workerId={target.workerId}
+            workerName={workerLabel(target.workerId)}
+            provider={target.provider}
+            onUpdated={() => void checkSingleAgent(target.workerId, target.provider)}
+            onClose={() => setUpdating(null)}
+          />
+        )}
       </Show>
     </div>
   )

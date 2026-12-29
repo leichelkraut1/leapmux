@@ -45,6 +45,9 @@ type Installation struct {
 // resolved during discovery.
 type InstallationFunc func(ctx context.Context, opts Options, lookup Lookup) Installation
 
+// UpdateFunc updates one provider's installed program in place.
+type UpdateFunc func(ctx context.Context, opts Options) error
+
 // SignInFunc reports whether one provider has an active account without
 // starting a session.
 type SignInFunc func(ctx context.Context, opts Options) (leapmuxv1.AgentSignInState, error)
@@ -124,6 +127,8 @@ type Registration struct {
 	ProbeCatalog CatalogProbeFunc
 	// InspectInstallation inspects the provider's installed program and version.
 	InspectInstallation InstallationFunc
+	// Update updates the installed program. Nil when the provider has no update command.
+	Update UpdateFunc
 	// CheckSignIn reports the provider's sign-in state without opening a session.
 	// Nil when ProbeCatalog reports the sign-in state.
 	CheckSignIn SignInFunc

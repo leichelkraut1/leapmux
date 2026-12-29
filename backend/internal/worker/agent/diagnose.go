@@ -132,6 +132,7 @@ func (m *Manager) DiagnoseProvider(
 		Commands:    candidates,
 		Executables: executables,
 		Variables:   variables,
+		CanUpdate:   reg.Update != nil,
 		CheckedAt:   time.Now().UTC().Format(time.RFC3339),
 	}
 
